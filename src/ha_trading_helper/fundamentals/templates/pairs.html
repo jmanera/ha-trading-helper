@@ -34,6 +34,7 @@
   <th class="{{ cls }}"><a class="sort {{ 'on' if on }}" href="{{ base }}/?orden={{ key }}&dir={{ 'asc' if on and descending else 'desc' }}{% if q %}&q={{ q | urlencode }}{% endif %}">{{ label }}{% if on %} {{ '↓' if descending else '↑' }}{% endif %}</a></th>
 {% endmacro %}
 
+{% if holdings_error %}<div class="warn small" style="margin-top:12px">No se pudo leer tu cuenta de OKX: {{ holdings_error }}{% if holdings %} · se marcan las posiciones de la última lectura{% endif %}</div>{% endif %}
 <div class="panel scroll" style="margin-top:12px">
 <table>
   <thead><tr>
@@ -42,8 +43,9 @@
   <tbody>
   {% for p in rows %}
     {% set a = analyses.get(p.base) %}
-    <tr>
-      <td><a href="{{ base }}/moneda/{{ p.base }}" style="text-decoration:none"><b>{{ p.base }}</b></a><span class="muted">/USDC</span></td>
+    {% set held = holdings.get(p.base) %}
+    <tr{% if held %} class="held" title="Tienes {{ held | big('$') }} en {{ p.base }}"{% endif %}>
+      <td><a href="{{ base }}/moneda/{{ p.base }}" style="text-decoration:none"><b>{{ p.base }}</b></a><span class="muted">/USDC</span>{% if held %} <span class="chip held">en cartera · {{ held | big('$') }}</span>{% endif %}</td>
       <td>{{ p.last | price }}</td>
       <td class="{{ p.change_15m | tone }}">{{ p.change_15m | pct(2, sign=True) }}</td>
       <td class="{{ p.change_1h | tone }}">{{ p.change_1h | pct(2, sign=True) }}</td>
@@ -61,7 +63,8 @@
   {% endfor %}
   </tbody>
 </table>
-<p class="small muted">{{ rows | length }} de {{ total }} pares. Volúmenes en USDC, solo en OKX. Cambios de 15 min, 1 h y 4 h y volumen de 4 h: las últimas 3, 12 y 48 velas de 5 minutos; cambio de 24 h: frente al precio de hace 24 h en OKX. Tendencia: ▲ si sube en la mayoría de esos cuatro plazos y ▼ si baja; en empate manda el más corto. MACD (12, 26, 9) de las velas de 5 minutos: por encima o por debajo de 0. Sin monedas estables ni acciones tokenizadas. La puntuación aparece cuando el par ya se ha analizado.</p>
+<p class="small muted">{{ rows | length }} de {{ total }} pares. Volúmenes en USDC, solo en OKX. Cambios de 15 min, 1 h y 4 h y volumen de 4 h: las últimas 3, 12 y 48 velas de 5 minutos; cambio de 24 h: frente al precio de hace 24 h en OKX. Tendencia: ▲ si sube en la mayoría de esos cuatro plazos y ▼ si baja; en empate manda el más corto. MACD (12, 26, 9) de las velas de 5 minutos: por encima o por debajo de 0. Sin monedas estables ni acciones tokenizadas. La puntuación aparece cuando el par ya se ha analizado.
+{% if account %}Las filas resaltadas son monedas que tienes en OKX por valor de 1 $ o más, bots incluidos{% if holdings %} ({{ holdings | length }}){% endif %}.{% else %}Para resaltar las monedas que tienes, añade una clave de OKX de solo lectura en las opciones de la app.{% endif %}</p>
 </div>
 <form method="post" action="{{ base }}/actualizar" style="margin-top:10px" class="inline">
   <span class="small muted">{% if updated %}Actualizado {{ updated | when }}{% else %}Aún sin datos{% endif %}</span>

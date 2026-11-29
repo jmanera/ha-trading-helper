@@ -1,5 +1,5 @@
 name: Análisis fundamental
-version: "0.4.0"
+version: "0.5.0"
 slug: crypto_fundamentals
 description: Pares cripto/USDC de OKX con su cambio y volumen en 4 h, y un análisis fundamental de cada moneda (tokenomics, adopción, finanzas, desarrollo y riesgos).
 url: https://github.com/jmanera/ha-trading-helper
@@ -19,6 +19,10 @@ options:
   refresh_minutes: 5
   cache_hours: 12
   coin_ids: []
+  okx_domain: eea.okx.com
+  okx_api_key: ""
+  okx_api_secret: ""
+  okx_passphrase: ""
   timezone: Europe/Madrid
   log_level: INFO
 schema:
@@ -28,5 +32,9 @@ schema:
   cache_hours: int(1,168)
   coin_ids:
     - match(^[A-Za-z0-9]+=[a-z0-9-]+$)
+  okx_domain: list(www.okx.com|eea.okx.com|my.okx.com|us.okx.com)
+  okx_api_key: str?
+  okx_api_secret: password?
+  okx_passphrase: password?
   timezone: str
   log_level: list(DEBUG|INFO|WARNING|ERROR)

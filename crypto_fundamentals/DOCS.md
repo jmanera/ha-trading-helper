@@ -2,8 +2,9 @@
 
 Panel en la barra lateral de Home Assistant con todos los pares **cripto/USDC** de OKX:
 cuánto ha cambiado el precio y cuánto se ha negociado en las **últimas 4 horas**. Cada par
-enlaza a un **análisis fundamental** de la moneda. **Solo lee** datos públicos: no necesita tu
-cuenta de OKX y no opera. No es asesoramiento financiero.
+enlaza a un **análisis fundamental** de la moneda. **Solo lee** datos públicos y, si le das
+una clave de solo lectura, los saldos de tu cuenta de OKX para resaltar las monedas que tienes.
+Nunca opera. No es asesoramiento financiero.
 
 ## Requisitos
 
@@ -17,6 +18,10 @@ completos:
 2. **Token de GitHub** (`github_token`). En *GitHub → Settings → Developer settings →
    Personal access tokens* crea uno **sin ningún permiso**. Sin token, GitHub admite 60
    consultas por hora para toda tu IP y la puntuación de desarrollo puede quedar sin datos.
+3. **Clave de OKX de solo lectura** (`okx_api_key`, `okx_api_secret`, `okx_passphrase` y
+   `okx_domain`), opcional. Solo sirve para resaltar en la lista las monedas que tienes. Crea
+   en OKX una clave con el permiso *Read* y nada más (puede ser la misma de la Bitácora OKX) y
+   elige el dominio de tu cuenta: `eea.okx.com` para España y el resto del EEE.
 
 ## Pantallas
 
@@ -27,6 +32,10 @@ completos:
     empate manda el plazo más corto, el movimiento más reciente; un plazo sin cambio no vota.
   - **MACD**: si la línea MACD (12, 26, 9) de las velas de 5 minutos está por encima o por
     debajo de 0, con las últimas 300 velas (25 h), las mismas que se piden para los cambios.
+
+  Con la clave de OKX, las filas de las monedas que tienes salen **resaltadas** con la
+  etiqueta «en cartera» y su valor: saldo de 1 $ o más en la cuenta de trading, bots
+  incluidos, sin contar USDC. Los saldos se leen con la lista, cada `refresh_minutes`.
 
   Ordenada por defecto por el cambio de 4 h; también por cualquiera de los cambios, la
   tendencia (primero las que suben), el MACD, los volúmenes o la puntuación fundamental. Sin monedas estables ni acciones

@@ -36,6 +36,7 @@ from ha_trading_helper.fundamentals.sources import (
     SourceError,
 )
 from ha_trading_helper.fundamentals.web import create_app, sort_pairs
+from ha_trading_helper.journal.models import Balance
 from ha_trading_helper.okx.models import Candle, Instrument, Ticker
 
 NOW = datetime(2026, 11, 27, 12, tzinfo=UTC)
@@ -1034,3 +1035,70 @@ async def test_market_page(tmp_path: Path) -> None:
         assert 'href="/" class="on"' in client.get("/").text
         r = client.post("/mercado/actualizar", headers=ingress, follow_redirects=False)
         assert r.headers["location"] == "/api/hassio_ingress/tok/mercado"
+
+
+# --- the coins held in the account ------------------------------------------------
+
+
+class FakeAccount:
+    def __init__(self) -> None:
+        self.fail = False
+        self.closed = False
+
+    async def balances(self) -> list[Balance]:
+        if self.fail:
+            raise RuntimeError("clave no válida")
+        return [
+            Balance(ccy="UNI", eq=10, cash_bal=10, stgy_eq=0, eq_usd=120.0),
+            Balance(ccy="SOL", eq=0.001, cash_bal=0.001, stgy_eq=0, eq_usd=0.2),  # dust
+            Balance(ccy="USDC", eq=500, cash_bal=500, stgy_eq=0, eq_usd=500.0),
+        ]
+
+    async def __aexit__(self, *_: object) -> None:
+        self.closed = True
+
+
+def test_okx_key_options() -> None:
+    assert not FundamentalsSettings().okx_ready
+    s = FundamentalsSettings(
+        okx_api_key="k",
+        okx_api_secret="s",  # noqa: S106  # pragma: allowlist secret
+        okx_passphrase="p",  # noqa: S106  # pragma: allowlist secret
+        okx_domain="eea.okx.com",
+    )
+    assert s.okx_ready and s.okx_base_url == "https://eea.okx.com"
+    svc = FundamentalsService(
+        s.model_copy(update={"data_dir": Path("/nonexistent")}), cache=Cache(":memory:")
+    )
+    assert svc.account is not None
+
+
+async def test_holdings_mark_the_rows(tmp_path: Path) -> None:
+    account = FakeAccount()
+    svc = FundamentalsService(
+        FundamentalsSettings(data_dir=tmp_path),
+        okx=FakeOkx(),  # type: ignore[arg-type]
+        coingecko=FakeCoinGecko(),  # type: ignore[arg-type]
+        defillama=FakeDefiLlama(),  # type: ignore[arg-type]
+        github=FakeGitHub(),  # type: ignore[arg-type]
+        account=account,  # type: ignore[arg-type]
+    )
+    await svc.refresh()
+    assert svc.holdings == {"UNI": 120.0}  # no dust and not the quote
+    with TestClient(create_app(svc)) as client:
+        page = client.get("/").text
+        assert page.count('class="held"') == 1 and "en cartera · 120 $" in page
+        assert "Las filas resaltadas" in page
+        account.fail = True
+        await svc.refresh_holdings()
+        page = client.get("/").text
+        assert "No se pudo leer tu cuenta de OKX: clave no válida" in page
+        assert 'class="held"' in page  # the last reading stays
+    await svc.aclose()
+    assert account.closed
+
+
+def test_without_a_key_the_list_says_how_to_mark_holdings(tmp_path: Path) -> None:
+    svc = service(tmp_path)
+    with TestClient(create_app(svc)) as client:
+        assert "añade una clave de OKX de solo lectura" in client.get("/").text

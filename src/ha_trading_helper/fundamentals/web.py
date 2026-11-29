@@ -145,6 +145,9 @@ def create_app(service: FundamentalsService, *, timezone: str = "Europe/Madrid")
             descending=descending,
             q=q,
             bulk=service.bulk,
+            holdings=service.holdings,
+            holdings_error=service.holdings_error,
+            account=service.account is not None,
             pending=pending,
             estimate={
                 "calls": calls,

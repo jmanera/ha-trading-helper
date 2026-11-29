@@ -55,6 +55,11 @@ Probamos las APIs el 27/11/2026:
     (mayoría de signos de 24 h, 4 h, 1 h y 15 min; en empate, el más corto) y el signo del MACD
     de 5 minutos. Salen de la misma petición de velas por par, ahora de 300 en vez de 48: sin
     consultas nuevas a OKX. Es contexto técnico, no entra en la puntuación fundamental.
+12. **Monedas en cartera** (0.5.0): con una clave de OKX de solo lectura opcional, la lista
+    resalta las monedas con 1 $ o más (`/account/balance`, bots incluidos). Se reutiliza el
+    cliente firmado de la Bitácora en vez de leer sus posiciones por MQTT: la Bitácora solo
+    publica cuántas hay, no cuáles, y así la app sigue sin depender de otra. La decisión 1
+    (sin claves de OKX) pasa a ser «sin claves de OKX obligatorias».
 
 ## Consecuencias
 
