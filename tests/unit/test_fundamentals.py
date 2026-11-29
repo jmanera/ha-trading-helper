@@ -755,6 +755,7 @@ async def test_pages(tmp_path: Path) -> None:
         assert "Cambio 4 h ↓" in default and "Cambio 24 h" in default
         assert "Cambio 15 min" in default and "Cambio 1 h" in default
         assert "Tendencia" in default and "MACD" in default and "▲" in default
+        assert '<div class="table-wrap">' in default and '<table class="sticky">' in default
         assert "Analizar todas" in default and "3 pares sin análisis reciente" in default
         page = client.get("/?orden=cambio&dir=asc&q=so", headers=ingress)
         assert page.status_code == 200

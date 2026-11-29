@@ -37,6 +37,9 @@ completos:
   etiqueta «en cartera» y su valor: saldo de 1 $ o más en la cuenta de trading, bots
   incluidos, sin contar USDC. Los saldos se leen con la lista, cada `refresh_minutes`.
 
+  La tabla se desplaza dentro de su propio recuadro: las cabeceras y la columna del par se
+  quedan fijas al bajar o al moverte a los lados.
+
   Ordenada por defecto por el cambio de 4 h; también por cualquiera de los cambios, la
   tendencia (primero las que suben), el MACD, los volúmenes o la puntuación fundamental. Sin monedas estables ni acciones
   tokenizadas. Las monedas ya analizadas muestran su puntuación y su perspectiva.
