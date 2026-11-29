@@ -20,9 +20,16 @@ completos:
 
 ## Pantallas
 
-- **Pares USDC**: precio, cambio de 4 h (las últimas 48 velas de 5 minutos) y de 24 h, y
-  volumen de 4 h y de 24 h, con buscador. Ordenada por defecto por el cambio de 4 h; también
-  por cambio de 24 h, volúmenes o puntuación fundamental. Sin monedas estables ni acciones
+- **Pares USDC**: precio, cambio de 15 min, 1 h y 4 h (las últimas 3, 12 y 48 velas de 5
+  minutos) y de 24 h, y volumen de 4 h y de 24 h, con buscador. Dos columnas resumen el corto
+  plazo:
+  - **Tendencia**: ▲ si el precio sube en la mayoría de esos cuatro plazos y ▼ si baja. En
+    empate manda el plazo más corto, el movimiento más reciente; un plazo sin cambio no vota.
+  - **MACD**: si la línea MACD (12, 26, 9) de las velas de 5 minutos está por encima o por
+    debajo de 0, con las últimas 300 velas (25 h), las mismas que se piden para los cambios.
+
+  Ordenada por defecto por el cambio de 4 h; también por cualquiera de los cambios, la
+  tendencia (primero las que suben), el MACD, los volúmenes o la puntuación fundamental. Sin monedas estables ni acciones
   tokenizadas. Las monedas ya analizadas muestran su puntuación y su perspectiva.
 - **Analizar todas**: analiza en segundo plano, una tras otra y de la más negociada a la
   menos, las monedas sin un análisis reciente. Muestra el progreso, se puede detener y sigue

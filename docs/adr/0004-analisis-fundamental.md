@@ -51,6 +51,10 @@ Probamos las APIs el 27/11/2026:
     registrado. No mezclamos el índice de alternative.me, que tiene histórico gratis: es otro
     cálculo y los valores no coinciden. `/global` se lee como mucho cada 30 min al abrir la
     página y cada 6 h desde el bucle.
+11. **Corto plazo en la lista** (0.4.0): cambios de 15 min y 1 h, una flecha de tendencia
+    (mayoría de signos de 24 h, 4 h, 1 h y 15 min; en empate, el más corto) y el signo del MACD
+    de 5 minutos. Salen de la misma petición de velas por par, ahora de 300 en vez de 48: sin
+    consultas nuevas a OKX. Es contexto técnico, no entra en la puntuación fundamental.
 
 ## Consecuencias
 
