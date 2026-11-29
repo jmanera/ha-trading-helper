@@ -37,6 +37,14 @@ MISSING = -1e9  # pairs without the value go last when sorting from high to low
 SORTS: dict[str, Callable[[Pair, dict[str, float]], Any]] = {
     "cambio": lambda p, _: p.change_4h if p.change_4h is not None else MISSING,
     "cambio24": lambda p, _: p.change_24h if p.change_24h is not None else MISSING,
+    "cambio1h": lambda p, _: p.change_1h if p.change_1h is not None else MISSING,
+    "cambio15": lambda p, _: p.change_15m if p.change_15m is not None else MISSING,
+    # Up first, then down; inside each, the strongest 4h move.
+    "tendencia": lambda p, _: (p.trend if p.trend is not None else -2, p.change_4h or 0.0),
+    "macd": lambda p, _: (
+        ((p.macd > 0) - (p.macd < 0)) if p.macd is not None else -2,
+        p.macd / p.last if p.macd is not None and p.last else 0.0,
+    ),
     "volumen": lambda p, _: p.volume_4h or 0.0,
     "volumen24": lambda p, _: p.volume_24h,
     "puntos": lambda p, scores: scores.get(p.base, MISSING),
@@ -137,6 +145,9 @@ def create_app(service: FundamentalsService, *, timezone: str = "Europe/Madrid")
             descending=descending,
             q=q,
             bulk=service.bulk,
+            holdings=service.holdings,
+            holdings_error=service.holdings_error,
+            account=service.account is not None,
             pending=pending,
             estimate={
                 "calls": calls,
