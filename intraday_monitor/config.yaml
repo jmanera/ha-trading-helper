@@ -1,7 +1,7 @@
 name: Monitor intradía
-version: "0.1.1"
+version: "0.2.0"
 slug: intraday_monitor
-description: Alertas de OKX en velas de 5 y 15 min y medición en papel de reglas intradía fijas. No opera.
+description: Alertas de OKX en velas de 5 y 15 min, medición en papel de reglas intradía fijas y análisis bajo demanda de un par USDC. No opera.
 url: https://github.com/jmanera/ha-trading-helper
 arch:
   - amd64

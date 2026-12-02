@@ -64,3 +64,73 @@ views:
             name: Cortes registrados
           - entity: sensor.intraday_monitor_alertas_24h
             name: Alertas 24 h
+
+  - title: Analizar moneda
+    path: analizar
+    icon: mdi:magnify
+    cards:
+      - type: entities
+        title: Analizar una moneda en USDC
+        entities:
+          - entity: text.intraday_monitor_analizar
+            name: Moneda (ej. SOL)
+
+      - type: markdown
+        title: Análisis
+        content: |-
+          {% set a = states.sensor.intraday_monitor_analisis %}
+          {% if a is none or a.attributes.hora is not defined %}
+          Escribe una moneda arriba (por ejemplo `SOL`) y pulsa Intro.
+          {% elif a.attributes.error is defined %}
+          ⚠️ {{ a.attributes.error }}
+          {% else %}
+          {% set x = a.attributes %}{% set p = x.plan %}
+          **{{ x.par }}** · {{ as_timestamp(x.hora) | timestamp_custom('%d/%m %H:%M') }} · precio {{ x.precio }}
+
+          {{ x.tendencias }}
+
+          | Velas | Tendencia | Votos | RSI | ADX |
+          |:--|:--|--:|--:|--:|
+          {%- set ico = {'alcista': '🟢', 'bajista': '🔴', 'lateral': '⚪', 'sin datos': '❔'} %}
+          {%- for t in x.temporalidades %}
+          | {{ t.nombre }} | {{ ico.get(t.tendencia, '') }} {{ t.tendencia }} | {{ t.votos }} | {{ t.rsi }} | {{ t.adx }} |
+          {%- endfor %}
+
+          ### {{ p.titulo }}
+          {{ p.motivo }}
+          {% if p.entrada %}
+          | | Precio | Distancia |
+          |:--|--:|--:|
+          | Entrada | {{ p.entrada }} | |
+          | Stop | {{ p.stop }} | -{{ p.riesgo_pct }} % |
+          | TP1 (mitad, stop a entrada) | {{ p.tp1 }} | +{{ p.tp1_pct }} % |
+          | TP2 (resto) | {{ p.tp2 }} | +{{ p.tp2_pct }} % |
+          | o trailing del resto | {{ p.trailing }} bajo el máximo | {{ p.trailing_pct }} % |
+          {% if p.valida_hasta %}
+          Orden válida hasta las {{ as_timestamp(p.valida_hasta) | timestamp_custom('%d/%m %H:%M') }}.
+          {% endif %}
+          {% elif p.nivel_a_vigilar %}
+          Nivel a vigilar: **{{ p.nivel_a_vigilar }}**
+          {% endif %}
+          {% for w in p.avisos %}
+          ⚠️ {{ w }}
+          {% endfor %}
+
+          <sub>{{ x.aviso_legal }}</sub>
+          {% endif %}
+
+      - type: markdown
+        title: Seguimiento en papel de los planes
+        content: |-
+          {% set x = states.sensor.intraday_monitor_planes.attributes if states.sensor.intraday_monitor_planes else {} %}
+          {% if x.resumen is defined %}
+          {{ x.resumen }}
+
+          Pendientes {{ x.pendientes }} · abiertos {{ x.abiertos }} · cerrados {{ x.cerrados }} · caducados {{ x.caducados }}
+
+          | Par | Hora | Tipo | Estado | R fijo | R trailing |
+          |:--|:--|:--|:--|--:|--:|
+          {%- for p in x.ultimos %}
+          | {{ p.par }} | {{ as_timestamp(p.hora) | timestamp_custom('%d/%m %H:%M') }} | {{ p.tipo }} | {{ p.estado }} | {{ p.r_fijo if p.r_fijo is defined else '' }} | {{ p.r_trailing if p.r_trailing is defined else '' }} |
+          {%- endfor %}
+          {% endif %}
