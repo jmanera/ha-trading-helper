@@ -146,3 +146,39 @@ async def serve_requests(
         except aiomqtt.MqttError as exc:
             log.warning("telegram_bridge_disconnected", error=str(exc))
             await asyncio.sleep(retry_seconds)
+
+
+async def listen(
+    settings: Settings,
+    topic: str,
+    handle: Callable[[str], Awaitable[None]],
+    *,
+    name: str = "commands",
+    retry_seconds: float = 5.0,
+) -> None:
+    """Call ``handle`` with the text of every message on ``topic`` until cancelled.
+
+    Own connection, like ``serve_requests``; reconnects if the broker goes away.
+    """
+    while True:
+        try:
+            async with aiomqtt.Client(
+                hostname=settings.mqtt_host,
+                port=settings.mqtt_port,
+                username=settings.mqtt_username,
+                password=settings.mqtt_password,
+                identifier=f"{settings.base_topic}-{name}",
+            ) as client:
+                await client.subscribe(topic, qos=1)
+                log.info("mqtt_listening", topic=topic)
+                async for msg in client.messages:
+                    if msg.retain:
+                        continue  # a stale command left on the broker, not a new request
+                    raw = msg.payload.decode() if isinstance(msg.payload, bytes) else ""
+                    try:
+                        await handle(raw)
+                    except Exception:
+                        log.exception("mqtt_command_failed", topic=topic)
+        except aiomqtt.MqttError as exc:
+            log.warning("mqtt_listener_disconnected", topic=topic, error=str(exc))
+            await asyncio.sleep(retry_seconds)

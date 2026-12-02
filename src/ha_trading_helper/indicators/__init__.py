@@ -88,3 +88,21 @@ def bollinger(close: pd.Series, period: int = 20, width: float = 2.0) -> pd.Data
     mid = close.rolling(period, min_periods=period).mean()
     std = close.rolling(period, min_periods=period).std(ddof=0)
     return pd.DataFrame({"mid": mid, "lower": mid - width * std, "upper": mid + width * std})
+
+
+def adx(high: pd.Series, low: pd.Series, close: pd.Series, period: int = 14) -> pd.DataFrame:
+    """Wilder's ADX with its directional lines +DI and -DI (0-100)."""
+    up = high.astype(float).diff()
+    down = -low.astype(float).diff()
+    plus_dm = up.where((up > down) & (up > 0), 0.0)
+    minus_dm = down.where((down > up) & (down > 0), 0.0)
+    plus_dm.iloc[0] = minus_dm.iloc[0] = float("nan")  # first bar has no previous bar
+    tr = true_range(high, low, close)
+    tr.iloc[0] = float("nan")
+    smooth_tr = wilder(tr, period)
+    plus = 100 * wilder(plus_dm, period) / smooth_tr.where(smooth_tr > 0)
+    minus = 100 * wilder(minus_dm, period) / smooth_tr.where(smooth_tr > 0)
+    total = plus + minus
+    dx = (100 * (plus - minus).abs() / total.where(total > 0)).where(total.notna())
+    dx = dx.where(~((total == 0) & plus.notna()), 0.0)  # no movement at all: no trend
+    return pd.DataFrame({"adx": wilder(dx, period), "plus_di": plus, "minus_di": minus})
