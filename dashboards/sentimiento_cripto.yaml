@@ -1,0 +1,209 @@
+# "Sentimiento Cripto" dashboard: standard cards only, no custom components.
+# Entity ids assume the default base topic "crypto_sentiment" and the coins BTC and ETH.
+# Orientativo: describe el ánimo del mercado, no es una recomendación de inversión.
+title: Sentimiento Cripto
+views:
+  - title: Sentimiento Cripto
+    path: sentimiento
+    icon: mdi:emoticon-cool-outline
+    max_columns: 3
+    type: sections
+    sections:
+      # --- Resumen -------------------------------------------------------------------
+      - type: grid
+        cards:
+          - type: heading
+            heading: Resumen de sentimiento
+            icon: mdi:gauge
+          - type: gauge
+            entity: sensor.crypto_sentiment_indice
+            name: Sentimiento agregado
+            min: 0
+            max: 100
+            needle: true
+            segments:
+              - from: 0
+                color: "#db4437"
+                label: Bajista
+              - from: 41
+                color: "#9e9e9e"
+                label: Neutral
+              - from: 60
+                color: "#0f9d58"
+                label: Alcista
+            grid_options:
+              columns: 6
+          - type: gauge
+            entity: sensor.crypto_sentiment_miedo_codicia
+            name: Miedo y codicia
+            min: 0
+            max: 100
+            needle: true
+            segments:
+              - from: 0
+                color: "#b71c1c"
+                label: Miedo extremo
+              - from: 25
+                color: "#f57c00"
+                label: Miedo
+              - from: 47
+                color: "#fbc02d"
+                label: Neutral
+              - from: 55
+                color: "#7cb342"
+                label: Codicia
+              - from: 76
+                color: "#2e7d32"
+                label: Codicia extrema
+            grid_options:
+              columns: 6
+          - type: markdown
+            content: |-
+              {% set i = 'sensor.crypto_sentiment_indice' %}
+              {% set f = 'sensor.crypto_sentiment_miedo_codicia' %}
+              {% set lectura = state_attr(i, 'lectura') or 'Sin datos' %}
+              {% set icono = {'Alcista': '🟢', 'Bajista': '🔴', 'Neutral': '⚪'} %}
+              ### {{ icono.get(lectura, '⚪') }} {{ lectura }} · {{ states(i) }}/100
+
+              {% for l in state_attr(i, 'explicacion') or [] -%}
+              - {{ l }}
+              {% endfor %}
+              **Miedo y codicia:** {{ states(f) }} ({{ state_attr(f, 'clasificacion') or '—' }}) ·
+              ayer {{ state_attr(f, 'ayer') or '—' }} · hace 7 días
+              {{ state_attr(f, 'hace_7_dias') or '—' }} · hace 30 días
+              {{ state_attr(f, 'hace_30_dias') or '—' }}
+
+              <sub>{{ state_attr(i, 'aviso') or 'Orientativo, no es una recomendación de inversión.' }}</sub>
+          - type: history-graph
+            title: Evolución
+            hours_to_show: 168
+            entities:
+              - entity: sensor.crypto_sentiment_indice
+                name: Agregado
+              - entity: sensor.crypto_sentiment_miedo_codicia
+                name: Miedo y codicia
+
+      # --- Fed y macro ---------------------------------------------------------------
+      - type: grid
+        cards:
+          - type: heading
+            heading: Calendario macro
+            icon: mdi:bank
+          - type: markdown
+            content: |-
+              {% set e = 'sensor.crypto_sentiment_fed' %}
+              {% set hoy = state_attr(e, 'hoy') %}
+              <ha-alert alert-type="{{ 'warning' if hoy else 'info' }}">
+              <b>{{ '🔔 ' if hoy else '' }}Próxima Fed:</b>
+              {{ state_attr(e, 'texto') or 'Sin datos' }}
+              </ha-alert>
+
+              | Reunión | Decisión (España) | Proyecciones |
+              |:--|:--|:--:|
+              {% for r in state_attr(e, 'reuniones') or [] -%}
+              | {{ r.dias }} | {{ r.decision or r.nota }} | {{ '✔' if r.proyecciones else ('?' if r.proyecciones is none else '') }} |
+              {% endfor %}
+          - type: markdown
+            title: Datos de alto impacto (EE. UU.)
+            content: |-
+              {% set e = 'sensor.crypto_sentiment_macro' %}
+              {% set ev = state_attr(e, 'eventos') or [] %}
+              {% if ev %}
+              | Cuándo | Dato | Previsión | Anterior |
+              |:--|:--|--:|--:|
+              {% for x in ev -%}
+              | {{ '~~' if x.pasado }}{{ x.cuando }}{{ '~~' if x.pasado }} | {{ x.evento }} | {{ x.prevision or '—' }} | {{ x.anterior or '—' }} |
+              {% endfor %}
+              {% else %}
+              Sin datos de alto impacto pendientes esta semana{{ ' (' ~ state_attr(e, 'error') ~ ')' if state_attr(e, 'error') }}.
+              {% endif %}
+              <sub>Fuente: {{ state_attr(e, 'fuente') or 'Forex Factory' }}. Horas de España.</sub>
+
+      # --- Posicionamiento -----------------------------------------------------------
+      - type: grid
+        cards:
+          - type: heading
+            heading: Posicionamiento (OKX)
+            icon: mdi:scale-unbalanced
+          - type: entities
+            state_color: true
+            entities:
+              - entity: sensor.crypto_sentiment_funding_btc
+                name: Funding BTC (por 8 h)
+              - entity: sensor.crypto_sentiment_long_short_btc
+                name: Long/short cuentas BTC
+              - entity: sensor.crypto_sentiment_funding_eth
+                name: Funding ETH (por 8 h)
+              - entity: sensor.crypto_sentiment_long_short_eth
+                name: Long/short cuentas ETH
+          - type: markdown
+            content: >-
+              <sub>Funding positivo: los largos pagan a los cortos (apuesta alcista
+              apalancada); negativo, al revés. 0,01 % por 8 h es el nivel neutro de OKX.
+              Long/short por encima de 1: más cuentas en largo que en corto.</sub>
+
+      # --- Noticias ------------------------------------------------------------------
+      - type: grid
+        column_span: 2
+        cards:
+          - type: heading
+            heading: Noticias recientes
+            icon: mdi:newspaper-variant-outline
+          - type: markdown
+            content: |-
+              {% set e = 'sensor.crypto_sentiment_noticias' %}
+              {% if state_attr(e, 'configurada') == false %}
+              {{ state_attr(e, 'texto') }}
+              {% else %}
+              **Balance: {{ states(e) }}** · 🟢 {{ state_attr(e, 'alcistas') }} alcistas ·
+              🔴 {{ state_attr(e, 'bajistas') }} bajistas · ⚪ {{ state_attr(e, 'neutrales') }} sin voto claro
+
+              {% set voto = {'alcista': '🟢', 'bajista': '🔴', 'neutral': '⚪'} %}
+              {% for n in state_attr(e, 'titulares') or [] -%}
+              {{ voto.get(n.voto, '⚪') }} {{ as_timestamp(n.hora) | timestamp_custom('%d/%m %H:%M') if n.hora }} · {% if n.url %}[{{ n.titulo }}]({{ n.url }}){% else %}{{ n.titulo }}{% endif %}
+              <sub>{{ n.fuente }}{{ ' · ' ~ n.monedas | join(', ') if n.monedas }} · 👍 {{ n.positivos }} 👎 {{ n.negativos }}</sub>
+
+              {% else %}
+              Sin noticias todavía.
+              {% endfor %}
+              {% endif %}
+              <sub>Votos de la comunidad de CryptoPanic.</sub>
+
+      # --- Eventos cripto ------------------------------------------------------------
+      - type: grid
+        cards:
+          - type: heading
+            heading: Próximos eventos cripto
+            icon: mdi:calendar-star
+          - type: markdown
+            content: |-
+              {% set e = 'sensor.crypto_sentiment_eventos' %}
+              {% if state_attr(e, 'configurada') == false %}
+              {{ state_attr(e, 'texto') }}
+              {% else %}
+              {% for x in state_attr(e, 'eventos') or [] -%}
+              **{{ x.cuando or 'Sin fecha' }}{{ ' (o antes)' if x.puede_adelantarse }}** · {{ x.monedas | join(', ') }} · {% if x.url %}[{{ x.titulo }}]({{ x.url }}){% else %}{{ x.titulo }}{% endif %}
+              <sub>{{ x.categorias | join(', ') }}{{ ' · confianza ' ~ x.confianza ~ ' %' if x.confianza is not none }}</sub>
+
+              {% else %}
+              Sin eventos próximos.
+              {% endfor %}
+              {% endif %}
+              <sub>Fuente: CoinMarketCal.</sub>
+
+      # --- Estado ---------------------------------------------------------------------
+      - type: grid
+        cards:
+          - type: heading
+            heading: Fuentes
+            icon: mdi:heart-pulse
+          - type: markdown
+            content: |-
+              {% set e = 'sensor.crypto_sentiment_estado' %}
+              {% set nombres = {'fng': 'Miedo y codicia', 'news': 'Noticias', 'events': 'Eventos',
+                                'macro': 'Calendario macro', 'positioning': 'Posicionamiento'} %}
+              | Fuente | Actualizada | Estado |
+              |:--|:--|:--|
+              {% for k, s in (state_attr(e, 'fuentes') or {}).items() -%}
+              | {{ nombres.get(k, k) }} | {{ as_timestamp(s.actualizado) | timestamp_custom('%d/%m %H:%M') if s.actualizado else '—' }} | {{ ('⚠️ ' ~ s.error) if s.error else ('✔' if s.configurada else 'sin clave') }} |
+              {% endfor %}
