@@ -1,0 +1,19 @@
+configuration:
+  okx_domain:
+    name: Dominio de OKX
+    description: El de tu cuenta. Las cuentas de España y del resto del EEE están en eea.okx.com, que es donde están los pares en EUR.
+  okx_demo:
+    name: Trading de demostración
+    description: Activado, las órdenes van a la cuenta Demo de OKX (dinero simulado) y las claves deben ser de Demo trading. Desactívalo solo cuando quieras operar con dinero real.
+  okx_api_key:
+    name: Clave de API de OKX
+    description: Permisos Read y Trade, nunca Withdraw, y vinculada a la IP de Home Assistant. Sin clave el panel solo muestra señales.
+  okx_api_secret:
+    name: Secreto de la clave
+  okx_passphrase:
+    name: Contraseña de la clave (passphrase)
+  timezone:
+    name: Zona horaria
+    description: Para mostrar fechas y horas en el panel.
+  log_level:
+    name: Nivel de registro

@@ -2,7 +2,7 @@
 
 # HA Trading Helper
 
-**Cuatro apps de Home Assistant y una esfera de reloj para seguir el mercado cripto de OKX,
+**Cinco apps de Home Assistant y una esfera de reloj para seguir el mercado cripto de OKX,
 analizar sus fundamentales y llevar un diario de tus inversiones, explicadas en lenguaje llano.**
 
 [![CI](https://github.com/jmanera/ha-trading-helper/actions/workflows/ci.yml/badge.svg)](https://github.com/jmanera/ha-trading-helper/actions/workflows/ci.yml)
@@ -67,6 +67,14 @@ desarrollo, riesgo de dilución y de liquidez y perspectiva alcista, neutral o b
 métrica explicada. Una pestaña **Mercado** muestra el índice de miedo y codicia de CoinGecko,
 su histórico y la capitalización y dominancia del mercado. Con datos públicos de OKX,
 CoinGecko, DefiLlama y GitHub ([cómo puntúa](crypto_fundamentals/DOCS.md)).
+
+### 🤖 Trading Bot
+
+Analiza **todos los pares spot en EUR de OKX** al cerrar cada vela de 15m, 30m o 1H con reglas
+fijas (precio sobre la EMA 100, RSI, estocástico, MACD y volumen), **sugiere una entrada** y,
+si confirmas el importe, compra a mercado y pone en OKX el **take profit y el stop loss** en
+una orden OCO. Todos los parámetros se cambian desde el panel. Demo trading por defecto
+([cómo funciona](trading_bot/DOCS.md)).
 
 ### ⌚ Y en la muñeca
 
@@ -195,7 +203,7 @@ make wear-install   # compila wear/ e instala la esfera en el reloj conectado co
 | Cobertura | > 90 % en total y 100 % en indicadores y estrategia |
 | Tipos y estilo | `mypy --strict`, Ruff |
 | Seguridad | Bandit, pip-audit y escaneo de secretos |
-| CI | GitHub Actions: lo anterior, las imágenes de las cuatro apps para amd64 y arm64, y la esfera validada con el esquema oficial de Google y compilada |
+| CI | GitHub Actions: lo anterior, las imágenes de las cinco apps para amd64 y arm64, y la esfera validada con el esquema oficial de Google y compilada |
 
 ```bash
 make check    # lint + tipos + tests + auditoría

@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Señales en velas de {{ p.bar }}</h1>
+<p class="lead">Pares spot en {{ quote }} de OKX que cumplen todas las reglas activas en la última vela cerrada.
+El precio de entrada sugerido es el último precio al analizar; la compra es a mercado y el TP (+{{ p.take_profit_pct|num }} %)
+y el SL (−{{ p.stop_loss_pct|num }} %) se calculan sobre el precio real de compra.</p>
+
+{% if error %}<div class="warn">El último análisis falló: {{ error }}</div>{% endif %}
+{% if not can_trade %}<div class="warn">Sin claves de OKX en las opciones de la app: verás las señales pero no podrás comprar.</div>{% endif %}
+
+<form class="inline" method="post" action="{{ base }}/analizar">
+  <button type="submit" {% if service.scanning %}disabled{% endif %}>{{ 'Analizando…' if service.scanning else 'Analizar ahora' }}</button>
+  {% if r %}<span class="muted small">Último análisis {{ r.finished|when }} · {{ r.scanned }} pares evaluados de {{ r.universe }} en {{ quote }} · se repite al cerrar cada vela de {{ r.bar }}</span>
+  {% else %}<span class="muted small">Todavía no hay análisis{{ ' (en curso)' if service.scanning }}.</span>{% endif %}
+</form>
+
+{% if r %}
+<h2>Sugerencias ({{ r.suggestions|length }})</h2>
+{% if r.suggestions %}
+<div class="panel scroll"><table class="nowrap">
+<thead><tr><th>Par</th><th>Entrada</th><th>TP</th><th>SL</th><th class="wide">RSI</th><th class="wide">%K / %D</th><th class="wide">MACD / señal</th><th class="wide">Vol. 24 h</th><th>Importe ({{ quote }})</th></tr></thead>
+<tbody>
+{% for s in r.suggestions %}{% set v = s.evaluation.values %}
+<tr>
+  <td><b>{{ s.pair }}</b></td>
+  <td>{{ s.entry|price }}</td>
+  <td class="pos">{{ s.take_profit|price }}</td>
+  <td class="neg">{{ s.stop_loss|price }}</td>
+  <td class="wide">{{ v.get('rsi')|num }}</td>
+  <td class="wide">{{ v.get('stoch_k')|num }} / {{ v.get('stoch_d')|num }}</td>
+  <td class="wide">{{ '%.3g'|format(v.get('macd', 0)) }} / {{ '%.3g'|format(v.get('macd_signal', 0)) }}</td>
+  <td class="wide">{{ s.volume_eur|num(0) }} €</td>
+  <td><form class="inline" method="post" action="{{ base }}/revisar">
+    <input type="hidden" name="pair" value="{{ s.pair }}">
+    <input type="number" name="amount" value="{{ p.default_amount }}" min="1" max="{{ p.max_amount }}" step="0.01" style="width:100px">
+    <button type="submit" {% if not can_trade %}disabled{% endif %}>Revisar</button>
+  </form></td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+{% else %}
+<div class="panel muted">Ningún par cumple todas las reglas en esta vela.</div>
+{% endif %}
+
+{% if r.near %}
+<h2>A una regla ({{ r.near|length }})</h2>
+<div class="panel scroll"><table>
+<thead><tr><th>Par</th><th>Precio</th><th class="l">Falla</th><th class="l">Valor</th></tr></thead>
+<tbody>
+{% for e in r.near[:25] %}{% set f = e.failed[0] %}
+<tr><td>{{ e.pair }}</td><td>{{ e.close|price }}</td><td class="l">{{ f.label }}</td><td class="l muted">{{ f.detail }}</td></tr>
+{% endfor %}
+</tbody></table></div>
+{% endif %}
+
+{% if r.errors %}
+<details class="panel"><summary>{{ r.errors|length }} pares no se pudieron leer</summary>
+<ul class="small muted">{% for e in r.errors[:30] %}<li>{{ e }}</li>{% endfor %}</ul></details>
+{% endif %}
+{% endif %}
+{% endblock %}

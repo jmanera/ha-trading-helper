@@ -1,0 +1,19 @@
+configuration:
+  okx_domain:
+    name: OKX domain
+    description: Your account's. Spain and the rest of the EEA use eea.okx.com, which lists the EUR pairs.
+  okx_demo:
+    name: Demo trading
+    description: When on, orders go to the OKX Demo account (simulated money) and the keys must be Demo trading keys. Turn it off only to trade real money.
+  okx_api_key:
+    name: OKX API key
+    description: Read and Trade permissions, never Withdraw, bound to Home Assistant's IP. Without a key the panel only shows signals.
+  okx_api_secret:
+    name: Key secret
+  okx_passphrase:
+    name: Key passphrase
+  timezone:
+    name: Time zone
+    description: Used to show dates and times in the panel.
+  log_level:
+    name: Log level

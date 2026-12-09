@@ -141,3 +141,25 @@ def test_bollinger_bands() -> None:
     std = np.std([1.0, 2.0, 3.0])
     assert bb["lower"].iloc[2] == pytest.approx(2.0 - 2 * std)
     assert bb["upper"].iloc[4] == pytest.approx(4.0 + 2 * std)
+
+
+def test_stochastic_k_d_and_flat_range() -> None:
+    high = pd.Series([10.0, 11, 12, 13, 14, 15])
+    low = pd.Series([9.0, 9, 10, 11, 12, 13])
+    close = pd.Series([9.5, 10.5, 11.5, 12.5, 13.5, 14.0])
+    st = ind.stochastic(high, low, close, k_period=3, smooth_k=1, d_period=2)
+    # bar 2: range 9..12, close 11.5 -> 83.33; bar 3: 10..13, 12.5 -> 83.33
+    assert math.isnan(st["k"].iloc[1])
+    assert st["k"].iloc[2] == pytest.approx(250 / 3)
+    assert st["k"].iloc[5] == pytest.approx(100 * (14 - 11) / (15 - 11))
+    assert st["d"].iloc[5] == pytest.approx((st["k"].iloc[4] + st["k"].iloc[5]) / 2)
+    smooth = ind.stochastic(high, low, close, 3, 2, 1)
+    assert smooth["k"].iloc[3] == pytest.approx((st["k"].iloc[2] + st["k"].iloc[3]) / 2)
+    flat = pd.Series([5.0] * 5)
+    assert ind.stochastic(flat, flat, flat, 3, 1, 1)["k"].iloc[-1] == 50.0
+
+
+def test_stochastic_rejects_bad_period() -> None:
+    s = pd.Series([1.0, 2.0])
+    with pytest.raises(ValueError):
+        ind.stochastic(s, s, s, 0)

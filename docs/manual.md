@@ -226,13 +226,13 @@ src/ha_trading_helper/
   intraday/     monitor intradía (segunda app)
   journal/      bitácora OKX: cliente de solo lectura, base de datos, FIFO, rendimiento, web
   service.py    ciclo de análisis      scheduler.py  modo servicio      cli.py
-trading_helper/  intraday_monitor/  okx_journal/   apps de Home Assistant (config.yaml, Dockerfile, traducciones)
+trading_helper/  intraday_monitor/  okx_journal/  trading_bot/  apps de Home Assistant (config.yaml, Dockerfile, traducciones)
 wear/            apps de Wear OS, un módulo de Gradle cada una (okx-journal-face/: la esfera)
 ```
 
 `indicators/` y `strategy/` no tocan red ni reloj y tienen cobertura del 100 %. La CI
 (GitHub Actions) ejecuta lint, mypy estricto, tests (incluida integración con Mosquitto real),
-auditoría de dependencias, construye la imagen de las cuatro apps para amd64 y arm64, y cada lunes
+auditoría de dependencias, construye la imagen de las cinco apps para amd64 y arm64, y cada lunes
 repite la validación con datos reales de OKX.
 
 Las capturas del README salen de datos inventados, nunca de una cuenta real:

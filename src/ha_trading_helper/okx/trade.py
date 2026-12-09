@@ -57,6 +57,14 @@ class OrderFill(BaseModel):
 class LotRules(BaseModel):
     lot_size: Decimal
     min_size: Decimal
+    tick_size: Decimal | None = None  # price increment
+
+    def price(self, value: float) -> str:
+        """``value`` rounded to the tick size, as OKX expects it in a price field."""
+        if self.tick_size is None:
+            return f"{value:.10g}"
+        ticks = (Decimal(str(value)) / self.tick_size).to_integral_value()
+        return str((ticks * self.tick_size).quantize(self.tick_size))
 
     def floor(self, qty: float) -> Decimal:
         """Largest multiple of the lot size not above ``qty``."""
@@ -148,7 +156,12 @@ class OkxTradeClient:
         )
         if not items:
             raise OkxError(f"{inst_id} no existe en OKX spot")
-        return LotRules(lot_size=Decimal(items[0]["lotSz"]), min_size=Decimal(items[0]["minSz"]))
+        item = items[0]
+        return LotRules(
+            lot_size=Decimal(item["lotSz"]),
+            min_size=Decimal(item["minSz"]),
+            tick_size=Decimal(item["tickSz"]) if item.get("tickSz") else None,
+        )
 
     async def market_order(self, inst_id: str, side: str, size: str, *, quote: bool) -> str:
         """Place a spot market order; ``quote`` sizes it in the quote currency."""
@@ -183,6 +196,32 @@ class OkxTradeClient:
         }
         items = await self._request("POST", "/api/v5/trade/order-algo", body=body)
         return str(items[0]["algoId"])
+
+    async def oco(self, inst_id: str, size: str, take_profit: str, stop_loss: str) -> str:
+        """Sell ``size`` at market when the price reaches ``take_profit`` or ``stop_loss``.
+
+        One OCO algo order on OKX: whichever triggers first cancels the other, and it keeps
+        protecting the position while this app is down.
+        """
+        body = {
+            "instId": inst_id,
+            "tdMode": "cash",
+            "side": "sell",
+            "ordType": "oco",
+            "sz": size,
+            "tpTriggerPx": take_profit,
+            "tpOrdPx": "-1",
+            "slTriggerPx": stop_loss,
+            "slOrdPx": "-1",
+            "algoClOrdId": client_order_id(),
+        }
+        items = await self._request("POST", "/api/v5/trade/order-algo", body=body)
+        return str(items[0]["algoId"])
+
+    async def algo_state(self, algo_id: str) -> str:
+        """live, pause, partially_effective, effective, canceled or order_failed."""
+        items = await self._request("GET", "/api/v5/trade/order-algo", params={"algoId": algo_id})
+        return str(items[0].get("state", "")) if items else ""
 
     async def cancel_stop(self, inst_id: str, algo_id: str) -> None:
         await self._request(

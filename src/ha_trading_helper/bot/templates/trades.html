@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Operaciones del bot</h1>
+<p class="lead">Posiciones abiertas desde este panel. El estado es el de la orden OCO en OKX:
+<b>live</b> = protegiendo la posición, <b>effective</b> = se ejecutó el TP o el SL, <b>canceled</b> = cancelada (por ejemplo a mano).</p>
+<form class="inline" method="post" action="{{ base }}/operaciones/actualizar">
+  <button type="submit" {% if not can_trade %}disabled{% endif %}>Actualizar estado desde OKX</button>
+</form>
+{% if trades %}
+<div class="panel scroll"><table>
+<thead><tr><th>Fecha</th><th>Par</th><th>Cuenta</th><th>Importe</th><th>Cantidad</th><th>Entrada</th><th>TP</th><th>SL</th><th class="l">Estado OCO</th></tr></thead>
+<tbody>
+{% for t in trades %}
+<tr>
+  <td>{{ t.opened|when }}</td><td><b>{{ t.pair }}</b></td>
+  <td>{% if t.demo %}<span class="badge demo">DEMO</span>{% else %}<span class="badge real">REAL</span>{% endif %}</td>
+  <td>{{ t.amount|num(2) }} €</td><td>{{ t.quantity|price }}</td><td>{{ t.entry|price }}</td>
+  <td class="pos">{{ t.take_profit|price }}</td><td class="neg">{{ t.stop_loss|price }}</td>
+  <td class="l">{{ t.algo_state or '—' }}{% if t.warning %}<div class="neg small">{{ t.warning }}</div>{% endif %}</td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+{% else %}<div class="panel muted" style="margin-top:12px">Todavía no has abierto ninguna posición desde el bot.</div>{% endif %}
+{% endblock %}

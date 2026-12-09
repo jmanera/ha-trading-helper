@@ -357,3 +357,55 @@ def fundamentals_analyze(
             typer.echo(f"  {name}: {status}")
 
     asyncio.run(run())
+
+
+bot_app = typer.Typer(
+    no_args_is_help=True, help="Trading Bot: OKX EUR pairs, intraday rules, confirmed buys."
+)
+app.add_typer(bot_app, name="bot")
+
+
+@bot_app.command("serve")
+def bot_serve() -> None:
+    """Run forever: the panel and a scan after every candle close."""
+    from ha_trading_helper.bot.config import BotSettings
+    from ha_trading_helper.bot.service import BotService
+
+    settings = BotSettings()
+    setup_logging(settings.log_level, json_logs=True)
+    asyncio.run(BotService(settings).run_forever())
+
+
+@bot_app.command("scan")
+def bot_scan() -> None:
+    """Scan every EUR pair once with the saved parameters and print the suggestions."""
+    from ha_trading_helper.bot.config import BotSettings
+    from ha_trading_helper.bot.service import BotService
+
+    settings = BotSettings()
+    setup_logging(settings.log_level)
+
+    async def run() -> None:
+        service = BotService(settings)
+        try:
+            result = await service.run_scan()
+        finally:
+            await service.aclose()
+        if result is None:
+            typer.echo(f"! {service.error}", err=True)
+            raise typer.Exit(1)
+        typer.echo(
+            f"{result.scanned} pares evaluados de {result.universe} en velas de {result.bar}: "
+            f"{len(result.suggestions)} sugerencias"
+        )
+        for s in result.suggestions:
+            typer.echo(
+                f"  {s.pair:<14} entrada {s.entry:.6g}  TP {s.take_profit:.6g}  "
+                f"SL {s.stop_loss:.6g}  vol 24 h {s.volume_eur:,.0f} €"
+            )
+        for e in result.near[:10]:
+            typer.echo(f"  (casi) {e.pair:<14} falla: {e.failed[0].label} — {e.failed[0].detail}")
+        for err in result.errors:
+            typer.echo(f"! {err}", err=True)
+
+    asyncio.run(run())

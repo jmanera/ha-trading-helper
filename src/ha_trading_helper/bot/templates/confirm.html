@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Confirmar compra de {{ s.pair }}</h1>
+<p class="lead">Revisa la orden. Al confirmar se compra a mercado y se pone en OKX una orden OCO con el TP y el SL:
+la que se toque primero vende la posición y cancela la otra.</p>
+<div class="panel">
+<dl class="summary">
+  <dt>Cuenta</dt><dd>{% if demo %}<span class="badge demo">DEMO</span> dinero simulado{% else %}<span class="badge real">DINERO REAL</span>{% endif %}</dd>
+  <dt>Importe</dt><dd>{{ pending.amount|num(2) }} {{ quote }}</dd>
+  <dt>Entrada sugerida</dt><dd>{{ s.entry|price }}</dd>
+  <dt>Precio ahora</dt><dd>{{ current|price }}{% if current %} <span class="muted small">({{ ((current / s.entry - 1) * 100)|num(2) }} %; máximo ±{{ p.max_drift_pct|num(2) }} %)</span>{% endif %}</dd>
+  <dt>Take profit</dt><dd class="pos">+{{ p.take_profit_pct|num }} % ≈ {{ ((current or s.entry) * (1 + p.take_profit_pct / 100))|price }}</dd>
+  <dt>Stop loss</dt><dd class="neg">−{{ p.stop_loss_pct|num }} % ≈ {{ ((current or s.entry) * (1 - p.stop_loss_pct / 100))|price }}</dd>
+  <dt>Pérdida máxima aprox.</dt><dd class="neg">{{ (pending.amount * p.stop_loss_pct / 100)|num(2) }} {{ quote }} + comisiones y deslizamiento</dd>
+</dl>
+</div>
+<form class="inline" method="post" action="{{ base }}/confirmar" style="margin-top:14px">
+  <input type="hidden" name="token" value="{{ pending.token }}">
+  <button type="submit">Confirmar compra</button>
+  <a href="{{ base }}/">Cancelar</a>
+  <span class="muted small">Esta confirmación caduca en 5 minutos.</span>
+</form>
+{% endblock %}

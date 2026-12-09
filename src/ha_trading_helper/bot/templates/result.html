@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+{% if ok %}
+<h1>Posición abierta en {{ trade.pair }}</h1>
+<div class="good">Compra ejecutada: {{ trade.quantity|price }} {{ trade.pair.split('-')[0] }} a {{ trade.entry|price }} ({{ trade.amount|num(2) }} {{ quote }}).</div>
+{% if trade.warning %}<div class="warn">{{ trade.warning }}</div>
+{% else %}<div class="panel">OCO en OKX: TP a <b class="pos">{{ trade.take_profit|price }}</b> y SL a <b class="neg">{{ trade.stop_loss|price }}</b>.</div>{% endif %}
+<p><a href="{{ base }}/operaciones">Ver operaciones</a> · <a href="{{ base }}/">Volver a señales</a></p>
+{% else %}
+<h1>No se ha enviado la orden</h1>
+<div class="warn">{{ message }}</div>
+<p><a href="{{ base }}/">Volver a señales</a></p>
+{% endif %}
+{% endblock %}
