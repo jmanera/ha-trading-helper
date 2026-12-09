@@ -92,8 +92,17 @@ def create_app(service: BotService, *, timezone: str = "Europe/Madrid") -> FastA
         )
 
     @app.get("/", response_class=HTMLResponse)
-    def signals(request: Request) -> HTMLResponse:
-        return render(request, "signals.html", r=service.result, error=service.error)
+    async def signals(request: Request) -> HTMLResponse:
+        available = await service.available_eur()
+        return render(
+            request,
+            "signals.html",
+            r=service.result,
+            error=service.error,
+            available=available,
+            amount=service.params.amount_for(available) if available is not None else None,
+            balance_error=service.balance_error,
+        )
 
     @app.post("/analizar")
     async def analyze(request: Request) -> RedirectResponse:
@@ -112,9 +121,12 @@ def create_app(service: BotService, *, timezone: str = "Europe/Madrid") -> FastA
         problem = ""
         if s is None:
             problem = f"{pair[:24]} ya no está entre las sugerencias. Vuelve a analizar."
-        elif not 0 < value <= service.params.max_amount:
+        elif value <= 0:
+            problem = "El importe debe ser mayor que cero."
+        elif 0 < service.params.max_amount < value:
             problem = (
-                f"El importe debe estar entre 0 y {num(service.params.max_amount, 2)} {QUOTE}."
+                f"El importe supera el máximo por orden "
+                f"({num(service.params.max_amount, 2)} {QUOTE})."
             )
         elif not service.can_trade:
             problem = "Faltan las claves de OKX en las opciones de la app: no puedo comprar."
@@ -161,8 +173,20 @@ def create_app(service: BotService, *, timezone: str = "Europe/Madrid") -> FastA
         return _redirect(request, "parametros?guardado=1")
 
     @app.get("/operaciones", response_class=HTMLResponse)
-    def trades(request: Request) -> HTMLResponse:
-        return render(request, "trades.html", page="operaciones", trades=service.trade_log.all())
+    async def trades(request: Request) -> HTMLResponse:
+        book, problem = None, ""
+        try:
+            book = await service.portfolio()
+        except OkxError as exc:
+            problem = str(exc)
+        return render(
+            request,
+            "trades.html",
+            page="operaciones",
+            book=book,
+            problem=problem,
+            trades=service.trade_log.all(),
+        )
 
     @app.post("/operaciones/actualizar")
     async def refresh_trades(request: Request) -> RedirectResponse:

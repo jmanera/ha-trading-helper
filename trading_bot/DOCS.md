@@ -21,17 +21,20 @@ Se evalúan sobre la **última vela cerrada**:
 | MACD por encima de su señal | 12, 26, señal 9 |
 | Volumen de 24 h en EUR | ≥ 10.000 € |
 | Take profit / stop loss desde el precio real de compra | +5 % / −2,5 % |
+| Importe de cada compra | 100 % del saldo disponible en EUR, sin máximo por orden |
 
 Todo se cambia en la pestaña **Parámetros** del panel (se guarda en `/data/bot_params.json`).
 Cada regla se puede desactivar.
 
 ## Comprar
 
-1. En **Señales**, escribe el importe en EUR y pulsa **Revisar**.
+1. En **Señales** verás tu saldo **disponible en EUR** en OKX. El importe de cada sugerencia
+   viene relleno con ese saldo (o con el porcentaje que elijas en Parámetros, y con el máximo
+   por orden si pones uno). Cámbialo si quieres y pulsa **Revisar**.
 2. La página de confirmación muestra la cuenta (DEMO o DINERO REAL), el precio sugerido, el
    actual, el TP, el SL y la pérdida máxima aproximada.
 3. **Confirmar compra** (válido 5 minutos y una sola vez). No se compra si:
-   - el importe supera el máximo por orden,
+   - el importe supera el máximo por orden (si has puesto uno; 0 = sin límite),
    - no hay saldo suficiente en EUR,
    - el precio se ha movido más del desvío máximo desde la sugerencia.
 
@@ -47,6 +50,13 @@ Sin claves, el panel funciona igual pero solo muestra señales.
 
 ## Operaciones
 
-La pestaña **Operaciones** lista las posiciones abiertas desde el bot y el estado de su OCO
-en OKX (`live`, `effective` cuando saltó el TP o el SL, `canceled`). Pulsa **Actualizar
-estado desde OKX** para releerlo.
+La pestaña **Operaciones** muestra **todas las posiciones abiertas de tu cuenta de OKX**, no
+solo las del bot: cada moneda distinta del EUR con su cantidad, precio y valor en EUR, el
+resultado, si la abrió el bot o no y los TP/SL que tiene puestos en OKX (o «Sin protección»).
+Las posiciones de menos de 1 € (configurable) se ocultan.
+
+El resultado es el cambio desde la compra del bot o, en las demás, el resultado no realizado
+que calcula OKX.
+
+Debajo está el historial de compras del bot con el estado de su OCO (`live`, `effective`
+cuando saltó el TP o el SL, `canceled`). Pulsa **Actualizar estado desde OKX** para releerlo.

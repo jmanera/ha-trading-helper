@@ -6,7 +6,14 @@ El precio de entrada sugerido es el último precio al analizar; la compra es a m
 y el SL (−{{ p.stop_loss_pct|num }} %) se calculan sobre el precio real de compra.</p>
 
 {% if error %}<div class="warn">El último análisis falló: {{ error }}</div>{% endif %}
-{% if not can_trade %}<div class="warn">Sin claves de OKX en las opciones de la app: verás las señales pero no podrás comprar.</div>{% endif %}
+{% if not can_trade %}<div class="warn">Sin claves de OKX en las opciones de la app: verás las señales pero no podrás comprar.</div>
+{% elif available is none %}<div class="warn">No he podido leer tu saldo en {{ quote }} de OKX{% if balance_error %}: {{ balance_error }}{% endif %}.</div>
+{% else %}
+<div class="cards" style="margin-bottom:14px">
+  <div class="card"><div class="k">Disponible para operar</div><div class="v">{{ available|num(2) }} €</div>
+  <div class="s">Importe propuesto: {{ amount|num(2) }} € ({{ p.amount_pct|num(0) }} %{% if p.max_amount > 0 %}, máx. {{ p.max_amount|num(2) }} €{% endif %})</div></div>
+</div>
+{% endif %}
 
 <form class="inline" method="post" action="{{ base }}/analizar">
   <button type="submit" {% if service.scanning %}disabled{% endif %}>{{ 'Analizando…' if service.scanning else 'Analizar ahora' }}</button>
@@ -32,7 +39,7 @@ y el SL (−{{ p.stop_loss_pct|num }} %) se calculan sobre el precio real de com
   <td class="wide">{{ s.volume_eur|num(0) }} €</td>
   <td><form class="inline" method="post" action="{{ base }}/revisar">
     <input type="hidden" name="pair" value="{{ s.pair }}">
-    <input type="number" name="amount" value="{{ p.default_amount }}" min="1" max="{{ p.max_amount }}" step="0.01" style="width:100px">
+    <input type="number" name="amount" value="{{ '%.2f'|format(amount) if amount else '' }}" min="0.01"{% if available %} max="{{ '%.2f'|format(available) }}"{% endif %} step="0.01" style="width:110px">
     <button type="submit" {% if not can_trade %}disabled{% endif %}>Revisar</button>
   </form></td>
 </tr>

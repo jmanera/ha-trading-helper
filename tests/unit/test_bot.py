@@ -29,7 +29,7 @@ from ha_trading_helper.bot.service import BotService, next_close
 from ha_trading_helper.bot.web import create_app, num, params_from_form, price
 from ha_trading_helper.okx.client import BASE_URL, OkxError
 from ha_trading_helper.okx.models import Candle, Instrument, Ticker
-from ha_trading_helper.okx.trade import LotRules, OkxTradeClient, OrderFill
+from ha_trading_helper.okx.trade import AlgoOrder, Holding, LotRules, OkxTradeClient, OrderFill
 from tests.conftest import make_candles
 
 
@@ -113,8 +113,13 @@ def test_params_validation_and_warmup() -> None:
     assert BotParams(use_ema=False, use_macd=False, use_stoch=False).warmup == 17
     with pytest.raises(ValueError, match="rápida"):
         BotParams(macd_fast=26, macd_slow=12)
-    with pytest.raises(ValueError, match="máximo"):
-        BotParams(default_amount=600, max_amount=500)
+
+
+def test_amount_for_uses_share_of_available_and_cap() -> None:
+    assert BotParams().amount_for(1234.567) == 1234.56
+    assert BotParams(amount_pct=50).amount_for(1000) == 500
+    assert BotParams(amount_pct=50, max_amount=200).amount_for(1000) == 200
+    assert BotParams().amount_for(-5) == 0.0
 
 
 def test_params_store_roundtrip_and_bad_file(tmp_path: Path) -> None:
@@ -264,7 +269,45 @@ class FakeTrade:
         return "effective"
 
     async def available(self, ccy: str) -> float:
+        if self.eur < 0:
+            raise OkxError("sin saldo")
         return self.eur
+
+    async def holdings(self) -> list[Holding]:
+        def h(ccy: str, eq: float, avail: float, usd: float, ratio: str = "") -> Holding:
+            return Holding.from_api(
+                {
+                    "ccy": ccy,
+                    "eq": str(eq),
+                    "availBal": str(avail),
+                    "frozenBal": "0",
+                    "eqUsd": str(usd),
+                    "spotUplRatio": ratio,
+                }
+            )
+
+        return [
+            h("EUR", self.eur + 20, self.eur, self.eur),
+            h("SOL", 0.4995, 0.0, 90, "0.03"),  # the bot's buy, locked by its OCO
+            h("DOGE", 100, 100, 32, "-0.1"),  # bought elsewhere
+            h("XYZ", 5, 5, 40),  # no EUR pair: valued in USD
+            h("DUST", 0.0001, 0.0001, 0.01),
+            h("ZERO", 0, 0, 0),
+        ]
+
+    async def pending_algos(self) -> list[AlgoOrder]:
+        return [
+            AlgoOrder.from_api(
+                {
+                    "algoId": "algo1",
+                    "instId": "SOL-EUR",
+                    "ordType": "oco",
+                    "sz": "0.499",
+                    "tpTriggerPx": "105",
+                    "slTriggerPx": "97.5",
+                }
+            )
+        ]
 
 
 async def no_sleep(_: float) -> None:
@@ -283,13 +326,15 @@ def test_check_request_rejections() -> None:
     cases = [
         (request(pair="SOL-USDC"), "EUR"),
         (request(amount=0), "mayor que cero"),
-        (request(amount=600), "máximo"),
         (request(amount=200), "Saldo insuficiente"),
         (request(current=102), "se ha movido"),
     ]
     for req, msg in cases:
         with pytest.raises(OrderRejected, match=msg):
             check_request(req, p, 100)
+    check_request(request(amount=90), p, 100)  # no cap by default
+    with pytest.raises(OrderRejected, match="máximo"):
+        check_request(request(amount=90), BotParams(max_amount=80), 100)
 
 
 async def test_open_buys_then_places_oco_from_fill(tmp_path: Path) -> None:
@@ -479,8 +524,13 @@ async def test_panel_end_to_end(tmp_path: Path) -> None:
     home = client.get("/")
     assert "SOL-EUR" in home.text and "Revisar" in home.text and "A una regla" in home.text
 
-    bad = client.post("/revisar", data={"pair": "SOL-EUR", "amount": "9999"})
-    assert bad.status_code == 400 and "importe" in bad.text
+    assert "Disponible para operar" in home.text and 'value="1000.00"' in home.text
+    bad = client.post("/revisar", data={"pair": "SOL-EUR", "amount": "0"})
+    assert bad.status_code == 400 and "mayor que cero" in bad.text
+    service.params = BotParams(max_amount=100)
+    capped = client.post("/revisar", data={"pair": "SOL-EUR", "amount": "500"})
+    assert capped.status_code == 400 and "máximo por orden" in capped.text
+    service.params = BotParams()
     gone = client.post("/revisar", data={"pair": "ZZZ-EUR", "amount": "10"})
     assert gone.status_code == 400 and "ya no está" in gone.text
     nan = client.post("/revisar", data={"pair": "SOL-EUR", "amount": "abc"})
@@ -495,7 +545,11 @@ async def test_panel_end_to_end(tmp_path: Path) -> None:
     assert again.status_code == 400 and "caducado" in again.text
 
     trades = client.get("/operaciones")
-    assert "SOL-EUR" in trades.text and "live" in trades.text
+    text = trades.text
+    assert "SOL-EUR" in text and "live" in text and "Posiciones abiertas" in text
+    assert "DOGE" in text and "Externa" in text and "Bot" in text and "XYZ" in text
+    assert "DUST" not in text and "1 ocultas" in text and "TP 105" in text
+    assert "Sin protección" in text and "-10,00 %" in text
     assert client.post("/operaciones/actualizar", follow_redirects=False).status_code == 303
     assert "effective" in client.get("/operaciones").text
     assert client.get("/salud").text == "ok"
@@ -525,3 +579,121 @@ def test_panel_params_and_no_keys(tmp_path: Path) -> None:
     assert review.status_code == 400 and "claves" in review.text
     assert client.post("/operaciones/actualizar", follow_redirects=False).status_code == 303
     assert "Todavía no has abierto" in client.get("/operaciones").text
+    assert "no puedo leer tus posiciones" in client.get("/operaciones").text
+
+
+async def test_balance_cache_errors_and_portfolio_failure(tmp_path: Path) -> None:
+    trade = FakeTrade()
+    service, clock = make_service(tmp_path, trade=trade)
+    assert await service.available_eur() == 1000
+    trade.eur = 10
+    assert await service.available_eur() == 1000  # cached
+    clock.now += 31
+    assert await service.available_eur() == 10
+    trade.eur = -1
+    clock.now += 31
+    assert await service.available_eur() is None and service.balance_error == "sin saldo"
+    client = TestClient(create_app(service))
+    assert "No he podido leer tu saldo" in client.get("/").text
+
+    class Down(FakeTrade):
+        async def holdings(self) -> list[Holding]:
+            raise OkxError("caída")
+
+    service.trade = Down()  # type: ignore[assignment]
+    assert "No he podido leer tu cuenta de OKX: caída" in client.get("/operaciones").text
+    no_keys, _ = make_service(tmp_path)
+    assert await no_keys.available_eur() is None and await no_keys.portfolio() is None
+
+
+def test_portfolio_matches_only_open_bot_trades() -> None:
+    from ha_trading_helper.bot.portfolio import build
+
+    trade = BotTrade(
+        pair="SOL-EUR",
+        opened=datetime(2026, 12, 1, tzinfo=UTC),
+        demo=True,
+        amount=50,
+        quantity=0.5,
+        entry=100,
+        suggested=100,
+        take_profit=105,
+        stop_loss=97.5,
+        order_id="o",
+        algo_state="effective",
+    )
+    sol = Holding(ccy="SOL", equity=1, available=1, frozen=0, equity_usd=120)
+    tickers = [Ticker(inst_id="SOL-EUR", last=110, bid=None, ask=None, volume_24h_quote=1)]
+    book = build([sol], tickers, [], [trade])
+    assert not book.positions[0].by_bot and book.positions[0].entry_pnl_pct is None
+    assert book.eur_available == 0 and book.value_eur == 110
+    live = build([sol], tickers, [], [trade.model_copy(update={"algo_state": "live"})])
+    assert live.positions[0].entry_pnl_pct == pytest.approx(10)
+
+
+@respx.mock
+async def test_holdings_and_pending_algos_requests() -> None:
+    respx.get(f"{BASE_URL}/api/v5/account/balance").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "code": "0",
+                "data": [
+                    {
+                        "details": [
+                            {
+                                "ccy": "EUR",
+                                "eq": "120.5",
+                                "availBal": "100",
+                                "frozenBal": "20.5",
+                                "eqUsd": "130",
+                            },
+                            {
+                                "ccy": "SOL",
+                                "eq": "2",
+                                "availBal": "",
+                                "frozenBal": "2",
+                                "eqUsd": "300",
+                                "spotUpl": "12",
+                                "spotUplRatio": "0.04",
+                            },
+                        ]
+                    }
+                ],
+            },
+        )
+    )
+    route = respx.get(f"{BASE_URL}/api/v5/trade/orders-algo-pending").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "code": "0",
+                "data": [
+                    {
+                        "algoId": "9",
+                        "instId": "SOL-EUR",
+                        "ordType": "conditional",
+                        "sz": "2",
+                        "tpTriggerPx": "",
+                        "slTriggerPx": "90",
+                    }
+                ],
+            },
+        )
+    )
+    async with OkxTradeClient("k", "s", "p") as c:
+        eur, sol = await c.holdings()
+        algos = await c.pending_algos()
+    assert eur.available == 100 and eur.frozen == 20.5 and eur.pnl_ratio is None
+    assert sol.available == 0 and sol.pnl_usd == 12 and sol.pnl_ratio == 0.04
+    assert algos[0].take_profit is None and algos[0].stop_loss == 90
+    assert route.calls.last.request.url.params["ordType"] == "conditional,oco"
+
+
+@respx.mock
+async def test_holdings_empty_account() -> None:
+    respx.get(f"{BASE_URL}/api/v5/account/balance").mock(
+        return_value=httpx.Response(200, json={"code": "0", "data": []})
+    )
+    async with OkxTradeClient("k", "s", "p") as c:
+        assert await c.holdings() == []

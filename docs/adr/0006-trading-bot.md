@@ -32,9 +32,16 @@ usuario está de acuerdo, abra la posición con un importe dado y TP/SL por defe
 8. **Confirmación en dos pasos** con token de un solo uso que caduca a los 5 minutos;
    importe máximo por orden; órdenes sin reintentos (ADR 0002); demo activado por defecto.
 
+9. **Importe = saldo disponible en EUR** de OKX (`availBal`), leído al abrir Señales (caché de
+   30 s). Por defecto es el 100 % y sin máximo por orden; ambos son configurables.
+10. **Operaciones muestra la cuenta entera**: saldos de `/account/balance` valorados con su par
+    EUR, TP/SL de `/trade/orders-algo-pending` (`conditional,oco`) y la entrada del bot cuando
+    la compra es suya y su OCO no ha saltado.
+
 ## Consecuencias
 
 - Las reglas no están validadas con datos históricos. En un mercado alcista generalizado
   sugieren muchos pares a la vez y muy correlacionados.
-- El bot no conoce posiciones abiertas fuera del panel, ni limita cuántas abres.
+- El bot no limita cuántas posiciones abres. Con el 100 % por defecto, una compra usa todo el
+  saldo en EUR.
 - Siguiente paso natural: un backtest de estas reglas con el motor de `backtest/`.

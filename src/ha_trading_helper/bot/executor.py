@@ -20,7 +20,7 @@ from pydantic import BaseModel
 
 from ha_trading_helper.bot.params import QUOTE, BotParams
 from ha_trading_helper.okx.client import OkxError
-from ha_trading_helper.okx.trade import LotRules, OrderFill
+from ha_trading_helper.okx.trade import AlgoOrder, Holding, LotRules, OrderFill
 
 log = structlog.get_logger(__name__)
 
@@ -37,6 +37,8 @@ class TradeClient(Protocol):
     async def oco(self, inst_id: str, size: str, take_profit: str, stop_loss: str) -> str: ...
     async def algo_state(self, algo_id: str) -> str: ...
     async def available(self, ccy: str) -> float: ...
+    async def holdings(self) -> list[Holding]: ...
+    async def pending_algos(self) -> list[AlgoOrder]: ...
 
 
 class BotTrade(BaseModel):
@@ -55,6 +57,11 @@ class BotTrade(BaseModel):
     algo_id: str | None = None
     algo_state: str = ""  # last OCO state read from OKX
     warning: str = ""
+
+    @property
+    def open(self) -> bool:
+        """Not closed by its TP/SL nor cancelled, as far as the last read of OKX goes."""
+        return self.algo_state not in ("effective", "canceled", "order_failed")
 
 
 class TradeLog:
@@ -98,7 +105,7 @@ def check_request(req: OpenRequest, params: BotParams, available_eur: float) -> 
         raise OrderRejected(f"Solo opero pares en {QUOTE}.")
     if req.amount <= 0:
         raise OrderRejected("El importe debe ser mayor que cero.")
-    if req.amount > params.max_amount:
+    if params.max_amount > 0 and req.amount > params.max_amount:
         raise OrderRejected(
             f"El importe supera el máximo por orden ({params.max_amount:.2f} {QUOTE})."
         )

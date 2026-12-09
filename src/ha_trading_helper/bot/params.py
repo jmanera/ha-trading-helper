@@ -51,17 +51,26 @@ class BotParams(BaseModel):
     stop_loss_pct: float = Field(2.5, gt=0, lt=100)
 
     # Orders
-    default_amount: float = Field(50.0, gt=0)
-    max_amount: float = Field(500.0, gt=0)  # hard cap per order
+    # Amount of each buy: this share of the EUR available on OKX, optionally capped
+    amount_pct: float = Field(100.0, gt=0, le=100)
+    max_amount: float = Field(0.0, ge=0)  # 0 = no cap per order
     max_drift_pct: float = Field(1.0, gt=0, le=20)  # price move tolerated before buying
+
+    # Operaciones: hide holdings worth less than this (dust)
+    min_position_eur: float = Field(1.0, ge=0)
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
         if self.macd_fast >= self.macd_slow:
             raise ValueError("la EMA rápida del MACD debe ser menor que la lenta")
-        if self.default_amount > self.max_amount:
-            raise ValueError("el importe por defecto supera el máximo por orden")
         return self
+
+    def amount_for(self, available: float) -> float:
+        """Suggested amount of a buy, in EUR, rounded down to the cent."""
+        amount = available * self.amount_pct / 100
+        if self.max_amount > 0:
+            amount = min(amount, self.max_amount)
+        return max(int(amount * 100) / 100, 0.0)
 
     @property
     def warmup(self) -> int:

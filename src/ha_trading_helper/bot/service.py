@@ -21,14 +21,16 @@ from ha_trading_helper.bot.executor import (
     OrderRejected,
     TradeLog,
 )
-from ha_trading_helper.bot.params import BAR_MINUTES, BotParams, ParamsStore
+from ha_trading_helper.bot.params import BAR_MINUTES, QUOTE, BotParams, ParamsStore
+from ha_trading_helper.bot.portfolio import Portfolio, build
 from ha_trading_helper.bot.scanner import ScanResult, Suggestion, scan
-from ha_trading_helper.okx.client import OkxClient
+from ha_trading_helper.okx.client import OkxClient, OkxError
 from ha_trading_helper.okx.trade import OkxTradeClient
 
 log = structlog.get_logger(__name__)
 
 CONFIRM_SECONDS = 300  # a confirmation page is valid this long
+BALANCE_SECONDS = 30  # the EUR balance shown with the signals is reused this long
 
 
 @dataclass
@@ -79,6 +81,8 @@ class BotService:
         self._clock = clock
         self._lock = asyncio.Lock()
         self._pending: dict[str, Pending] = {}
+        self._balance: tuple[float, float] | None = None  # (read at, EUR available)
+        self.balance_error = ""
 
     @property
     def can_trade(self) -> bool:
@@ -144,6 +148,40 @@ class BotService:
         tickers = await self.okx.tickers("SPOT")
         return next((t.last for t in tickers if t.inst_id == pair), 0.0)
 
+    async def available_eur(self, max_age: float = BALANCE_SECONDS) -> float | None:
+        """EUR available to trade on OKX; None without keys or when OKX fails."""
+        if self.trade is None:
+            return None
+        now = self._clock()
+        if self._balance is not None and now - self._balance[0] < max_age:
+            return self._balance[1]
+        try:
+            value = await self.trade.available(QUOTE)
+        except OkxError as exc:
+            log.warning("bot_balance_failed", error=str(exc))
+            self.balance_error = str(exc)
+            return None
+        self.balance_error = ""
+        self._balance = (now, value)
+        return value
+
+    async def portfolio(self) -> Portfolio | None:
+        """Every open position of the account; None without keys."""
+        if self.trade is None:
+            return None
+        holdings, tickers, algos = await asyncio.gather(
+            self.trade.holdings(), self.okx.tickers("SPOT"), self.trade.pending_algos()
+        )
+        book = build(
+            holdings,
+            tickers,
+            algos,
+            self.trade_log.all(),
+            min_value_eur=self.params.min_position_eur,
+        )
+        self._balance = (self._clock(), book.eur_available)
+        return book
+
     async def confirm(self, token: str) -> BotTrade:
         if self.executor is None:
             raise OrderRejected("Faltan las claves de OKX en las opciones de la app.")
@@ -156,6 +194,7 @@ class BotService:
             suggested=pending.suggested,
             current=await self.current_price(pending.pair),
         )
+        self._balance = None  # the buy spends it
         return await self.executor.open(request, self.params)
 
     async def scan_loop(self) -> None:

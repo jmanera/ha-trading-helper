@@ -54,6 +54,60 @@ class OrderFill(BaseModel):
         )
 
 
+class Holding(BaseModel):
+    """One currency of the trading account (``/api/v5/account/balance`` details)."""
+
+    ccy: str
+    equity: float  # everything held, frozen in orders included
+    available: float
+    frozen: float
+    equity_usd: float
+    pnl_usd: float | None = None  # spotUpl: unrealised P&L that OKX computes, in USD
+    pnl_ratio: float | None = None  # spotUplRatio, e.g. 0.05 = +5 %
+
+    @classmethod
+    def from_api(cls, item: dict[str, str]) -> Holding:
+        def num(key: str) -> float | None:
+            value = item.get(key)
+            return float(value) if value not in (None, "") else None
+
+        return cls(
+            ccy=item["ccy"],
+            equity=num("eq") or 0.0,
+            available=num("availBal") or 0.0,
+            frozen=num("frozenBal") or 0.0,
+            equity_usd=num("eqUsd") or 0.0,
+            pnl_usd=num("spotUpl"),
+            pnl_ratio=num("spotUplRatio"),
+        )
+
+
+class AlgoOrder(BaseModel):
+    """A pending TP/SL (``oco``) or stop (``conditional``) order."""
+
+    algo_id: str
+    inst_id: str
+    ord_type: str
+    size: float
+    take_profit: float | None
+    stop_loss: float | None
+
+    @classmethod
+    def from_api(cls, item: dict[str, str]) -> AlgoOrder:
+        def num(key: str) -> float | None:
+            value = item.get(key)
+            return float(value) if value not in (None, "") else None
+
+        return cls(
+            algo_id=item["algoId"],
+            inst_id=item.get("instId", ""),
+            ord_type=item.get("ordType", ""),
+            size=num("sz") or 0.0,
+            take_profit=num("tpTriggerPx"),
+            stop_loss=num("slTriggerPx"),
+        )
+
+
 class LotRules(BaseModel):
     lot_size: Decimal
     min_size: Decimal
@@ -227,6 +281,20 @@ class OkxTradeClient:
         await self._request(
             "POST", "/api/v5/trade/cancel-algos", body=[{"algoId": algo_id, "instId": inst_id}]
         )
+
+    async def holdings(self) -> list[Holding]:
+        items = await self._request("GET", "/api/v5/account/balance")
+        details = items[0].get("details", []) if items else []
+        return [Holding.from_api(d) for d in details]
+
+    async def pending_algos(self) -> list[AlgoOrder]:
+        """Live spot OCO and stop orders (first page: up to 100)."""
+        items = await self._request(
+            "GET",
+            "/api/v5/trade/orders-algo-pending",
+            params={"ordType": "conditional,oco", "instType": "SPOT"},
+        )
+        return [AlgoOrder.from_api(i) for i in items]
 
     async def available(self, ccy: str) -> float:
         items = await self._request("GET", "/api/v5/account/balance", params={"ccy": ccy})
