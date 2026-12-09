@@ -1,0 +1,55 @@
+configuration:
+  cryptopanic_token:
+    name: Token de CryptoPanic
+    description: Opcional y gratuito (cryptopanic.com/developers/api). Sin él no hay noticias ni balance de votos.
+  cryptopanic_plan:
+    name: Plan de CryptoPanic
+    description: Parte de la dirección de la API según tu plan. Vacío = developer (el gratuito).
+  news_currencies:
+    name: Monedas de las noticias
+    description: Símbolos cuyas noticias se leen, por ejemplo BTC y ETH.
+  news_refresh_minutes:
+    name: Noticias cada (minutos)
+    description: El plan gratuito tiene una cuota mensual pequeña; 180 minutos son unas 240 consultas al mes.
+  coinmarketcal_key:
+    name: Clave de CoinMarketCal
+    description: Opcional y gratuita (coinmarketcal.com/en/developer). Sin ella no hay eventos cripto.
+  events_coins:
+    name: Monedas de los eventos
+    description: Identificadores de CoinMarketCal (bitcoin, ethereum...). Vacío = los eventos más destacados de todas.
+  events_refresh_minutes:
+    name: Eventos cada (minutos)
+    description: Los eventos cambian poco; 6 horas basta.
+  fng_refresh_minutes:
+    name: Miedo y codicia cada (minutos)
+    description: El índice cambia una vez al día. Por defecto 60.
+  macro_countries:
+    name: Monedas del calendario macro
+    description: Divisas cuyos datos de alto impacto se muestran (USD, EUR...).
+  macro_refresh_minutes:
+    name: Calendario macro cada (minutos)
+    description: La fuente limita las consultas. Por defecto 240.
+  positioning_coins:
+    name: Monedas del posicionamiento
+    description: Funding y long/short de sus perpetuos USDT en OKX.
+  positioning_refresh_minutes:
+    name: Posicionamiento cada (minutos)
+    description: Por defecto 15.
+  timezone:
+    name: Zona horaria
+    description: Para las horas de la Fed y del calendario macro.
+  log_level:
+    name: Nivel de registro
+    description: Detalle de los registros de la app.
+  mqtt_host:
+    name: Servidor MQTT
+    description: Vacío = el broker que anuncia el Supervisor (app Mosquitto).
+  mqtt_port:
+    name: Puerto MQTT
+    description: Solo si usas un broker propio.
+  mqtt_username:
+    name: Usuario MQTT
+    description: Solo si usas un broker propio.
+  mqtt_password:
+    name: Contraseña MQTT
+    description: Solo si usas un broker propio.

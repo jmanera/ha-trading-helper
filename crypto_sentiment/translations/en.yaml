@@ -1,0 +1,55 @@
+configuration:
+  cryptopanic_token:
+    name: CryptoPanic token
+    description: Optional and free (cryptopanic.com/developers/api). Without it there are no news nor vote balance.
+  cryptopanic_plan:
+    name: CryptoPanic plan
+    description: The plan's part of the API address. Empty = developer (the free one).
+  news_currencies:
+    name: News coins
+    description: Symbols whose news are read, e.g. BTC and ETH.
+  news_refresh_minutes:
+    name: News every (minutes)
+    description: The free plan has a small monthly quota; 180 minutes is about 240 calls a month.
+  coinmarketcal_key:
+    name: CoinMarketCal key
+    description: Optional and free (coinmarketcal.com/en/developer). Without it there are no crypto events.
+  events_coins:
+    name: Event coins
+    description: CoinMarketCal ids (bitcoin, ethereum...). Empty = the hottest events of all coins.
+  events_refresh_minutes:
+    name: Events every (minutes)
+    description: Events change little; 6 hours is enough.
+  fng_refresh_minutes:
+    name: Fear & greed every (minutes)
+    description: The index changes once a day. Default 60.
+  macro_countries:
+    name: Macro calendar currencies
+    description: Currencies whose high-impact releases are shown (USD, EUR...).
+  macro_refresh_minutes:
+    name: Macro calendar every (minutes)
+    description: The source limits calls. Default 240.
+  positioning_coins:
+    name: Positioning coins
+    description: Funding and long/short of their USDT perpetual swaps on OKX.
+  positioning_refresh_minutes:
+    name: Positioning every (minutes)
+    description: Default 15.
+  timezone:
+    name: Time zone
+    description: For the Fed and macro calendar times.
+  log_level:
+    name: Log level
+    description: Detail of the app's logs.
+  mqtt_host:
+    name: MQTT host
+    description: Empty = the broker announced by the Supervisor (Mosquitto app).
+  mqtt_port:
+    name: MQTT port
+    description: Only with your own broker.
+  mqtt_username:
+    name: MQTT user
+    description: Only with your own broker.
+  mqtt_password:
+    name: MQTT password
+    description: Only with your own broker.
