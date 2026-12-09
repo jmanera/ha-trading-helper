@@ -55,8 +55,10 @@ solo las del bot: cada moneda distinta del EUR con su cantidad, precio y valor e
 resultado, si la abrió el bot o no y los TP/SL que tiene puestos en OKX (o «Sin protección»).
 Las posiciones de menos de 1 € (configurable) se ocultan.
 
-El resultado es el cambio desde la compra del bot o, en las demás, el resultado no realizado
-que calcula OKX.
+El resultado se muestra en euros y en porcentaje, con el total arriba. En las compras del bot
+se calcula desde su precio de entrada. En las demás es el resultado no realizado que calcula
+OKX, en dólares, pasado a euros con el valor de la propia posición. La pestaña se actualiza
+sola cada minuto, con 3 peticiones a OKX muy por debajo de sus límites.
 
 Debajo está el historial de compras del bot con el estado de su OCO (`live`, `effective`
 cuando saltó el TP o el SL, `canceled`). Pulsa **Actualizar estado desde OKX** para releerlo.

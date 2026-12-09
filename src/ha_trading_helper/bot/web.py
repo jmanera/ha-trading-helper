@@ -7,7 +7,7 @@ Buying takes two steps: *Revisar* holds a one-time token for the pair and amount
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
@@ -26,6 +26,9 @@ if TYPE_CHECKING:
     from ha_trading_helper.bot.service import BotService
 
 TEMPLATES = Path(__file__).parent / "templates"
+# Operaciones refreshes itself this often. Each refresh is 3 OKX requests (balance, algo
+# orders, tickers), far below their limits (10, 20 and 20 per 2 s).
+REFRESH_SECONDS = 60
 PAIR = re.compile(r"^[A-Z0-9]{1,20}-EUR$")
 FLAGS = (
     "use_ema",
@@ -185,6 +188,8 @@ def create_app(service: BotService, *, timezone: str = "Europe/Madrid") -> FastA
             page="operaciones",
             book=book,
             problem=problem,
+            now=datetime.now(UTC),
+            refresh=REFRESH_SECONDS,
             trades=service.trade_log.all(),
         )
 

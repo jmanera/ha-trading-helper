@@ -550,6 +550,7 @@ async def test_panel_end_to_end(tmp_path: Path) -> None:
     assert "DOGE" in text and "Externa" in text and "Bot" in text and "XYZ" in text
     assert "DUST" not in text and "1 ocultas" in text and "TP 105" in text
     assert "Sin protección" in text and "-10,00 %" in text
+    assert "Resultado abierto" in text and "cada 60 s" in text and 'id="live"' in text
     assert client.post("/operaciones/actualizar", follow_redirects=False).status_code == 303
     assert "effective" in client.get("/operaciones").text
     assert client.get("/salud").text == "ok"
@@ -629,6 +630,32 @@ def test_portfolio_matches_only_open_bot_trades() -> None:
     assert book.eur_available == 0 and book.value_eur == 110
     live = build([sol], tickers, [], [trade.model_copy(update={"algo_state": "live"})])
     assert live.positions[0].entry_pnl_pct == pytest.approx(10)
+    pos = live.positions[0]
+    assert pos.pnl_eur == pytest.approx(10) and pos.pnl_pct == pytest.approx(10)
+    assert live.pnl_eur == pytest.approx(10)
+
+
+def test_external_result_converted_from_usd() -> None:
+    from ha_trading_helper.bot.portfolio import build
+
+    held = [
+        Holding(
+            ccy="ETH", equity=1, available=1, frozen=0, equity_usd=2000, pnl_usd=100, pnl_ratio=0.05
+        ),
+        Holding(ccy="XYZ", equity=1, available=1, frozen=0, equity_usd=50, pnl_usd=5),
+        Holding(ccy="ADA", equity=10, available=10, frozen=0, equity_usd=5),
+    ]
+    tickers = [
+        Ticker(inst_id="ETH-EUR", last=1800, bid=None, ask=None, volume_24h_quote=1),
+        Ticker(inst_id="ADA-EUR", last=0.45, bid=None, ask=None, volume_24h_quote=1),
+    ]
+    book = build(held, tickers, [], [])
+    eth, xyz, ada = (next(p for p in book.positions if p.ccy == c) for c in ("ETH", "XYZ", "ADA"))
+    assert eth.pnl_eur == pytest.approx(90) and eth.pnl_pct == pytest.approx(5)
+    assert xyz.pnl_eur is None  # no EUR pair to convert with
+    assert ada.pnl_eur is None and ada.pnl_pct is None
+    assert book.pnl_eur == pytest.approx(90)
+    assert build(held[2:], tickers, [], []).pnl_eur is None
 
 
 @respx.mock

@@ -1,7 +1,10 @@
 {% extends "base.html" %}
+{% macro eur(v) %}{% if v is none %}<span class="muted">—</span>{% else %}<span class="{{ 'pos' if v >= 0 else 'neg' }}">{{ '+' if v >= 0 }}{{ v|num(2) }} €</span>{% endif %}{% endmacro %}
 {% macro pct(v) %}{% if v is none %}<span class="muted">—</span>{% else %}<span class="{{ 'pos' if v >= 0 else 'neg' }}">{{ '+' if v >= 0 }}{{ v|num(2) }} %</span>{% endif %}{% endmacro %}
 {% block content %}
 <h1>Operaciones</h1>
+<div id="live">
+<p class="muted small">Actualizado a las {{ now|when('%H:%M:%S') }} · se refresca solo cada {{ refresh }} s</p>
 {% if not can_trade %}
 <div class="warn">Sin claves de OKX en las opciones de la app: no puedo leer tus posiciones.</div>
 {% elif problem %}
@@ -13,12 +16,13 @@
   <div class="card"><div class="k">Posiciones abiertas</div><div class="v">{{ book.positions|length }}</div>
     {% if book.hidden %}<div class="s">{{ book.hidden }} ocultas por valer menos de {{ p.min_position_eur|num(2) }} €</div>{% endif %}</div>
   <div class="card"><div class="k">Valor en posiciones</div><div class="v">{{ book.value_eur|num(2) }} €</div><div class="s">monedas con par en EUR</div></div>
+  <div class="card"><div class="k">Resultado abierto</div><div class="v">{{ eur(book.pnl_eur) }}</div><div class="s">sin realizar, de las posiciones mostradas</div></div>
 </div>
 
 <h2>Posiciones abiertas</h2>
 {% if book.positions %}
 <div class="panel scroll"><table class="nowrap">
-<thead><tr><th>Moneda</th><th>Origen</th><th>Cantidad</th><th>Precio (€)</th><th>Valor</th><th>Resultado</th><th class="wide">Entrada bot</th><th class="l">TP / SL en OKX</th></tr></thead>
+<thead><tr><th>Moneda</th><th>Origen</th><th>Cantidad</th><th>Precio (€)</th><th>Valor</th><th>Resultado (€)</th><th>Resultado (%)</th><th class="wide">Entrada bot</th><th class="l">TP / SL en OKX</th></tr></thead>
 <tbody>
 {% for pos in book.positions %}
 <tr>
@@ -27,15 +31,17 @@
   <td>{{ pos.quantity|price }}</td>
   <td>{{ pos.price_eur|price }}</td>
   <td>{% if pos.value_eur is not none %}{{ pos.value_eur|num(2) }} €{% else %}{{ pos.value_usd|num(2) }} ${% endif %}</td>
-  <td>{% if pos.entry_pnl_pct is not none %}{{ pct(pos.entry_pnl_pct) }}{% elif pos.pnl_ratio is not none %}{{ pct(pos.pnl_ratio * 100) }} <span class="muted small">OKX</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+  <td>{{ eur(pos.pnl_eur) }}</td>
+  <td>{{ pct(pos.pnl_pct) }}</td>
   <td class="wide">{% if pos.trade %}{{ pos.trade.entry|price }}{% else %}<span class="muted">—</span>{% endif %}</td>
   <td class="l">{% for a in pos.protections %}<div>{% if a.take_profit %}<span class="pos">TP {{ a.take_profit|price }}</span>{% endif %}{% if a.take_profit and a.stop_loss %} · {% endif %}{% if a.stop_loss %}<span class="neg">SL {{ a.stop_loss|price }}</span>{% endif %} <span class="muted small">{{ a.inst_id }}</span></div>{% else %}<span class="neg small">Sin protección</span>{% endfor %}</td>
 </tr>
 {% endfor %}
 </tbody></table></div>
-<p class="muted small">«Resultado» es el cambio desde la compra del bot o, en las posiciones externas, el resultado no realizado que calcula OKX.</p>
+<p class="muted small">El resultado de las compras del bot se calcula desde su precio de entrada; el de las demás es el resultado no realizado que calcula OKX, pasado a euros.</p>
 {% else %}<div class="panel muted">No tienes posiciones abiertas en OKX.</div>{% endif %}
 {% endif %}
+</div>
 
 <h2>Compras del bot</h2>
 <form class="inline" method="post" action="{{ base }}/operaciones/actualizar">
@@ -57,4 +63,17 @@
 {% endfor %}
 </tbody></table></div>
 {% else %}<div class="panel muted" style="margin-top:12px">Todavía no has abierto ninguna posición desde el bot.</div>{% endif %}
+<script>
+// Refresh the account part every minute without reloading the page.
+setInterval(async () => {
+  if (document.hidden) return;
+  try {
+    const res = await fetch(window.location.href, { cache: "no-store" });
+    if (!res.ok) return;
+    const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+    const fresh = doc.getElementById("live");
+    if (fresh) document.getElementById("live").replaceWith(fresh);
+  } catch (e) { /* keep the last figures */ }
+}, {{ refresh * 1000 }});
+</script>
 {% endblock %}
