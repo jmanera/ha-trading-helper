@@ -5,7 +5,8 @@
 - CryptoPanic (paid plans only since 2026): latest news with the community's votes.
 - RSS feeds of crypto outlets (no key), used without a CryptoPanic token: headlines only,
   without any sentiment, so they never count in the aggregate score.
-- CoinMarketCal (free key): upcoming events of each coin (listings, unlocks, upgrades...).
+- CoinMarketCal API v2 (key; the Free plan has 3.000 calls a month and sees the next 7
+  days): upcoming events of each coin (listings, unlocks, upgrades...).
 - OKX public endpoints (no key): funding rate of the perpetual swaps and the ratio of accounts
   long to accounts short.
 - Forex Factory's weekly JSON (no key): high-impact macro releases. It answers 429 when asked
@@ -29,7 +30,7 @@ from ha_trading_helper.okx.rate_limit import RateLimiter
 
 FNG_URL = "https://api.alternative.me"
 CRYPTOPANIC_URL = "https://cryptopanic.com/api"
-COINMARKETCAL_URL = "https://developers.coinmarketcal.com/v1"
+COINMARKETCAL_URL = "https://api.coinmarketcal.com"
 OKX_URL = "https://www.okx.com"
 FOREX_FACTORY_URL = "https://nfs.faireconomy.media"
 DEFAULT_FEEDS = (
@@ -284,30 +285,40 @@ class CryptoEvent:
     title: str
     coins: tuple[str, ...]
     categories: tuple[str, ...]
-    confidence: int | None  # % of positive votes
-    may_be_earlier: bool
+    impact: str | None  # Low / Mid / High...: Pro plans only, None on Free
+    estimated: bool  # the date is a deadline or the end of a window, not the day itself
+    displayed: str  # the source's own wording of the date, e.g. "By 30 May 2026"
     url: str
 
 
-def _text(value: Any) -> str:
-    if isinstance(value, dict):
-        return str(value.get("en") or next(iter(value.values()), ""))
-    return str(value or "")
+MONTHS_ES = {
+    "Jan": "ene", "Feb": "feb", "Mar": "mar", "Apr": "abr", "May": "may", "Jun": "jun",
+    "Jul": "jul", "Aug": "ago", "Sep": "sep", "Oct": "oct", "Nov": "nov", "Dec": "dic",
+}  # fmt: skip
+
+
+def displayed_es(text: str) -> str:
+    """CoinMarketCal's "By 30 May 2026" / "Q1 2027" wording, in Spanish."""
+    out = re.sub(r"^By\b", "Antes del", text.strip())
+    return re.sub(r"\b(" + "|".join(MONTHS_ES) + r")\b", lambda m: MONTHS_ES[m[1]], out)
 
 
 def parse_events(payload: Any) -> list[CryptoEvent]:
-    rows = payload.get("body") if isinstance(payload, dict) else payload
+    """Events of the v2 API (``{"data": [...]}``), soonest first, undated last."""
+    rows = payload.get("data") if isinstance(payload, dict) else payload
     out: list[CryptoEvent] = []
     for row in rows if isinstance(rows, list) else []:
         if not isinstance(row, dict):
             continue
-        title = _text(row.get("title")).strip()
+        title = str(row.get("title") or "").strip()
         if not title:
             continue
-        pct = _float(row.get("percentage"))
+        impact = row.get("impact")
+        if isinstance(impact, dict):
+            impact = impact.get("label") or impact.get("level")
         out.append(
             CryptoEvent(
-                at=_ts(row.get("date_event")),
+                at=_ts(row.get("date")),
                 title=title,
                 coins=tuple(
                     str(c.get("symbol") or c.get("name") or "")
@@ -315,13 +326,13 @@ def parse_events(payload: Any) -> list[CryptoEvent]:
                     if isinstance(c, dict)
                 ),
                 categories=tuple(
-                    str(c.get("name", ""))
+                    str(c.get("name", "") if isinstance(c, dict) else c)
                     for c in row.get("categories") or []
-                    if isinstance(c, dict)
                 ),
-                confidence=round(pct) if pct is not None else None,
-                may_be_earlier=bool(row.get("can_occur_before")),
-                url=str(row.get("source") or row.get("proof") or ""),
+                impact=str(impact) if impact not in (None, "") else None,
+                estimated=bool(row.get("isEstimated")),
+                displayed=str(row.get("displayedDate") or ""),
+                url=str(row.get("url") or ""),
             )
         )
     return sorted(out, key=lambda e: e.at or datetime.max.replace(tzinfo=UTC))
@@ -386,10 +397,11 @@ class CoinMarketCal(JsonApi):
         super().__init__(COINMARKETCAL_URL, headers=headers, **kwargs)
 
     async def events(self, coins: list[str], max_events: int = 15) -> Any:
-        params = {"max": str(max_events), "sortBy": "hot_events"}
+        """Upcoming events, soonest first (the Free plan sees the next 7 days)."""
+        params = {"limit": str(max_events)}
         if coins:
             params["coins"] = ",".join(coins)
-        return await self.get("/events", params)
+        return await self.get("/v2/events", params)
 
 
 class OkxPublic(JsonApi):

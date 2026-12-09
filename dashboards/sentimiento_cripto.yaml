@@ -183,8 +183,8 @@ views:
               {{ state_attr(e, 'texto') }}
               {% else %}
               {% for x in state_attr(e, 'eventos') or [] -%}
-              **{{ x.cuando or 'Sin fecha' }}{{ ' (o antes)' if x.puede_adelantarse }}** · {{ x.monedas | join(', ') }} · {% if x.url %}[{{ x.titulo }}]({{ x.url }}){% else %}{{ x.titulo }}{% endif %}
-              <sub>{{ x.categorias | join(', ') }}{{ ' · confianza ' ~ x.confianza ~ ' %' if x.confianza is not none }}</sub>
+              **{{ x.cuando or 'Sin fecha' }}{{ ' (fecha estimada)' if x.estimada }}** · {{ x.monedas | join(', ') }} · {% if x.url %}[{{ x.titulo }}]({{ x.url }}){% else %}{{ x.titulo }}{% endif %}
+              <sub>{{ x.categorias | join(', ') }}{{ ' · impacto ' ~ x.impacto if x.impacto }}</sub>
 
               {% else %}
               Sin eventos próximos.

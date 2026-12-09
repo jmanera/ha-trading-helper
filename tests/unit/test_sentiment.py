@@ -23,6 +23,7 @@ from ha_trading_helper.sentiment.sources import (
     FOREX_FACTORY_URL,
     OKX_URL,
     balance,
+    displayed_es,
     fetch_feeds,
     headlines,
     parse_events,
@@ -80,19 +81,31 @@ NEWS = {
     ]
 }
 EVENTS = {
-    "body": [
+    "data": [
         {
-            "title": {"en": "Mainnet upgrade"},
-            "coins": [{"symbol": "ETH", "name": "Ethereum"}],
-            "date_event": "2026-12-12T00:00:00Z",
-            "categories": [{"name": "Hard fork"}],
-            "percentage": 87.4,
-            "can_occur_before": True,
-            "source": "https://example.com/upgrade",
+            "title": "Mainnet upgrade",
+            "coins": [{"slug": "ethereum", "symbol": "ETH", "name": "Ethereum"}],
+            "date": "2026-12-12T00:00:00Z",
+            "isEstimated": False,
+            "displayedDate": "12 Dec 2026",
+            "categories": ["Fork/Swap"],
+            "impact": None,
+            "url": "https://coinmarketcal.com/en/event/mainnet-upgrade",
         },
-        {"title": {"en": "Old listing"}, "date_event": "2026-11-01T00:00:00Z"},
+        {"title": "Old listing", "date": "2026-11-01T00:00:00Z"},
+        {
+            "title": "Token unlock",
+            "coins": [{"slug": "solana", "symbol": "SOL"}],
+            "date": "2026-12-31T00:00:00Z",
+            "isEstimated": True,
+            "displayedDate": "By 31 Dec 2026",
+            "categories": [{"name": "Tokenomics"}],
+            "impact": "High",
+        },
         {"title": "No date"},
-    ]
+        {"title": ""},
+    ],
+    "meta": {"cursor": None},
 }
 FUNDING = {"code": "0", "data": [{"fundingRate": "0.0002", "fundingTime": "1796832000000"}]}
 LONG_SHORT = {"code": "0", "data": [["1796806800000", "1.62"], ["1796810400000", "1.83"]]}
@@ -134,10 +147,18 @@ def test_news_votes_and_balance() -> None:
 
 def test_events_sorted_with_undated_last() -> None:
     events = parse_events(EVENTS)
-    assert [e.title for e in events] == ["Old listing", "Mainnet upgrade", "No date"]
-    upgrade = events[1]
-    assert upgrade.coins == ("ETH",) and upgrade.confidence == 87 and upgrade.may_be_earlier
-    assert parse_events([{"title": {"es": "Solo español"}}])[0].title == "Solo español"
+    assert [e.title for e in events] == [
+        "Old listing",
+        "Mainnet upgrade",
+        "Token unlock",
+        "No date",
+    ]
+    upgrade, unlock = events[1], events[2]
+    assert upgrade.coins == ("ETH",) and upgrade.categories == ("Fork/Swap",)
+    assert upgrade.impact is None and not upgrade.estimated
+    assert unlock.estimated and unlock.impact == "High" and unlock.categories == ("Tokenomics",)
+    assert displayed_es(unlock.displayed) == "Antes del 31 dic 2026"
+    assert parse_events({"data": "garbage"}) == []
 
 
 def test_okx_positioning_parsers() -> None:
@@ -316,7 +337,7 @@ async def test_with_keys_news_and_events(tmp_path: Path) -> None:
         news = router.get(f"{CRYPTOPANIC_URL}/growth/v2/posts/").mock(
             return_value=httpx.Response(200, json=NEWS)
         )
-        events = router.get(f"{COINMARKETCAL_URL}/events").mock(
+        events = router.get(f"{COINMARKETCAL_URL}/v2/events").mock(
             return_value=httpx.Response(200, json=EVENTS)
         )
         msgs = await service.cycle(NOW)
@@ -327,8 +348,11 @@ async def test_with_keys_news_and_events(tmp_path: Path) -> None:
     assert s["noticias"]["attributes"]["modo"] == "cryptopanic"
     assert not service.sources["rss"].fetch  # RSS is only the fallback
     assert s["noticias"]["attributes"]["titulares"][0]["voto"] == "bajista"
-    assert s["eventos"]["state"] == "2"  # the November listing is gone
-    assert s["eventos"]["attributes"]["eventos"][0]["titulo"] == "Mainnet upgrade"
+    assert events.calls.last.request.url.path == "/v2/events"
+    assert s["eventos"]["state"] == "3"  # the November listing is gone
+    rows = s["eventos"]["attributes"]["eventos"]
+    assert rows[0]["titulo"] == "Mainnet upgrade" and rows[0]["cuando"] == "sáb 12/12"
+    assert rows[1]["cuando"] == "Antes del 31 dic 2026" and rows[1]["estimada"]
 
 
 async def test_failures_keep_old_data_and_answers_survive_restarts(tmp_path: Path) -> None:

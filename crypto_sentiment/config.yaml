@@ -1,5 +1,5 @@
 name: Sentimiento Cripto
-version: "0.2.0"
+version: "0.2.1"
 slug: crypto_sentiment
 description: Miedo y codicia, titulares de noticias, eventos cripto, calendario de la Fed y macro, funding y long/short de OKX, y un indicador agregado orientativo. No opera.
 url: https://github.com/jmanera/ha-trading-helper

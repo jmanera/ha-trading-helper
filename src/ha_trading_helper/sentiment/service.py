@@ -27,11 +27,13 @@ from ha_trading_helper.sentiment.config import SentimentSettings
 from ha_trading_helper.sentiment.sources import (
     AlternativeMe,
     CoinMarketCal,
+    CryptoEvent,
     CryptoPanic,
     ForexFactory,
     NewsItem,
     OkxPublic,
     balance,
+    displayed_es,
     fetch_feeds,
     headlines,
     parse_events,
@@ -274,12 +276,18 @@ class SentimentService:
         }
         return ("Solo titulares" if items else "Sin datos"), attrs, (0, 0)
 
+    def _when(self, e: CryptoEvent) -> str:
+        """An estimated date is a deadline: show the source's wording, never the bare day."""
+        if e.estimated and e.displayed:
+            return displayed_es(e.displayed)
+        return calendar.spanish(e.at, self.tz)[:-6] if e.at else ""
+
     def events_sensor(self, now: datetime) -> tuple[int | None, dict[str, Any]]:
         src = self.sources["events"]
         if src.fetch is None:  # a sensor with a unit cannot show a text: unknown + why
             return None, {
                 "configurada": False,
-                "texto": "Añade una clave gratuita de CoinMarketCal en las opciones.",
+                "texto": "Añade una clave de CoinMarketCal (plan Free) en las opciones.",
             }
         if src.entry.at is None:
             return None, {"configurada": True, "eventos": [], **self._age("events")}
@@ -289,12 +297,12 @@ class SentimentService:
             "eventos": [
                 {
                     "fecha": e.at.astimezone(self.tz).date().isoformat() if e.at else None,
-                    "cuando": calendar.spanish(e.at, self.tz)[:-6] if e.at else "",
+                    "cuando": self._when(e),
+                    "estimada": e.estimated,
                     "titulo": e.title[:140],
                     "monedas": list(e.coins[:4]),
                     "categorias": list(e.categories[:3]),
-                    "confianza": e.confidence,
-                    "puede_adelantarse": e.may_be_earlier,
+                    "impacto": e.impact,
                     "url": e.url[:200],
                 }
                 for e in items[: payloads.MAX_ITEMS]

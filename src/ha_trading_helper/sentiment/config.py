@@ -25,11 +25,11 @@ class SentimentSettings(Settings):
     # Even paid plans have a monthly quota: one call every 3 h is 240 calls a month.
     news_refresh_minutes: int = 180
 
-    # CoinMarketCal: free key from https://coinmarketcal.com/en/developer/register
+    # CoinMarketCal API v2: key of the Free plan from https://coinmarketcal.com/developer/signup
     coinmarketcal_key: str = ""
     events_coins: list[str] = Field(
         default_factory=list,
-        description="CoinMarketCal coin ids (bitcoin, ethereum...); empty = all",
+        description="CoinMarketCal coin slugs (bitcoin, ethereum...); empty = all",
     )
     events_refresh_minutes: int = 360
 

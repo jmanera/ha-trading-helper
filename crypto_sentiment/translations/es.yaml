@@ -19,7 +19,7 @@ configuration:
     description: Los planes tienen cuota mensual; 180 minutos son unas 240 consultas al mes.
   coinmarketcal_key:
     name: Clave de CoinMarketCal
-    description: Opcional y gratuita (coinmarketcal.com/en/developer). Sin ella no hay eventos cripto.
+    description: Opcional; el plan Free sirve (coinmarketcal.com/developer/signup). Sin ella no hay eventos cripto.
   events_coins:
     name: Monedas de los eventos
     description: Identificadores de CoinMarketCal (bitcoin, ethereum...). Vacío = los eventos más destacados de todas.

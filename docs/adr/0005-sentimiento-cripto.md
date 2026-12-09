@@ -20,6 +20,9 @@ Probamos las fuentes el 9/12/2026:
   (CoinDesk Data retiró su plan gratuito el 21/5/2026; las noticias de Alpha Vantage son
   Premium). GDELT es gratis, pero mezcla noticias sin relación, limita a una consulta cada
   5 s y su tono mide el lenguaje, no si la noticia es alcista.
+- **CoinMarketCal** migró a la API v2 (`api.coinmarketcal.com/v2/events`; el antiguo
+  `developers.coinmarketcal.com` ya no resuelve). Su plan Free da 3.000 consultas al mes y
+  los eventos de los 7 días siguientes.
 - **RSS** de CoinDesk, Cointelegraph y Decrypt: gratis y sin clave, solo titulares. CoinDesk
   responde 429 a agentes que imitan un navegador; con un User-Agent propio responde.
 - **Fed**: no hay API del calendario; lo publica federalreserve.gov (2027 revisado el

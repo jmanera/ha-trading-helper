@@ -36,9 +36,14 @@ unas 240 consultas al mes) para no agotar la cuota.
 
 ## Clave opcional de eventos
 
-Los eventos de cada moneda salen de [CoinMarketCal](https://coinmarketcal.com/en/developer/register):
-regístrate como desarrollador, copia la *API key* de tu panel y ponla en `coinmarketcal_key`.
-Sin ella, el sensor de eventos queda sin valor y el panel explica qué falta.
+Los eventos de cada moneda salen de la API v2 de [CoinMarketCal](https://coinmarketcal.com/developer/signup):
+crea una cuenta de desarrollador con el plan **Free**, copia la *API key* de tu panel
+(*Dashboard*) y ponla en `coinmarketcal_key`. El plan Free da 3.000 consultas al mes y los
+eventos de los **próximos 7 días**, sin puntuación de impacto; la app consulta cada 6 horas
+(unas 120 al mes). Para filtrar por monedas, `events_coins` usa los *slugs* de CoinMarketCal
+(`bitcoin`, `ethereum`), no los símbolos. Cuando la fecha de un evento es estimada, el panel
+muestra la redacción de la fuente (“Antes del 31 dic 2026”) en vez del día. Sin clave, el
+sensor de eventos queda sin valor y el panel explica qué falta.
 
 ## Fuentes y ritmo
 
@@ -46,7 +51,7 @@ Sin ella, el sensor de eventos queda sin valor y el panel explica qué falta.
 |---|---|---|---|
 | `sensor.crypto_sentiment_miedo_codicia` | alternative.me `/fng/` | 60 min | 0-100, clasificación, ayer, hace 7 y 30 días e histórico de 31 días. No es el índice de CoinGecko que muestra la app Fundamentales: otra fórmula, otros valores |
 | `sensor.crypto_sentiment_noticias` | RSS o CryptoPanic | 30 / 180 min | con RSS, estado “Solo titulares”; con CryptoPanic, Alcista / Neutral / Bajista. Atributos con los 10 últimos titulares |
-| `sensor.crypto_sentiment_eventos` | CoinMarketCal | 360 min | nº de eventos desde ayer; los 10 más próximos con categoría y confianza |
+| `sensor.crypto_sentiment_eventos` | CoinMarketCal v2 | 360 min | nº de eventos próximos; los 10 más cercanos con categoría (e impacto en planes Pro) |
 | `sensor.crypto_sentiment_fed` | lista fija (federalreserve.gov) | — | marca de tiempo de la próxima decisión; texto con la hora de España y rueda de prensa |
 | `sensor.crypto_sentiment_macro` | Forex Factory (semana en curso) | 240 min | datos de alto impacto de `macro_countries` (USD: IPC, empleo, Fed...) |
 | `sensor.crypto_sentiment_funding_btc` / `_eth` | OKX público | 15 min | % por periodo de 8 h del perpetuo USDT |
