@@ -231,7 +231,7 @@ def test_score_explains_missing_parts() -> None:
     lines = score.aggregate(None, 0, 0, []).explanation
     assert lines == [
         "Miedo y codicia: sin datos",
-        "Noticias: sin votos (titulares RSS o pocos votos en CryptoPanic)",
+        "Noticias: menos de 3 titulares con voto claro",
         "Funding: sin datos",
     ]
 
@@ -316,6 +316,8 @@ async def test_without_keys_public_sources_still_work(tmp_path: Path) -> None:
         "Bitcoin ETFs draw $632M",
     ]
     assert news["titulares"][0]["voto"] == "" and news["fuente"] == "CoinDesk, Decrypt"
+    assert "news" not in s["estado"]["attributes"]["fuentes"]  # no CryptoPanic anywhere
+    assert "solo titulares" in s["indice"]["attributes"]["explicacion"][1]
     assert s["eventos"]["state"] == "None"
     assert s["eventos"]["attributes"]["configurada"] is False
     assert s["fed"]["state"] == "2026-12-09T19:00:00+00:00"

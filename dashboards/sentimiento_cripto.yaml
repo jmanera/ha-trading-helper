@@ -201,7 +201,7 @@ views:
           - type: markdown
             content: |-
               {% set e = 'sensor.crypto_sentiment_estado' %}
-              {% set nombres = {'fng': 'Miedo y codicia', 'news': 'CryptoPanic', 'rss': 'Titulares RSS', 'events': 'Eventos',
+              {% set nombres = {'fng': 'Miedo y codicia', 'news': 'Noticias (CryptoPanic)', 'rss': 'Titulares RSS', 'events': 'Eventos',
                                 'macro': 'Calendario macro', 'positioning': 'Posicionamiento'} %}
               | Fuente | Actualizada | Estado |
               |:--|:--|:--|

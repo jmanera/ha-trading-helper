@@ -65,7 +65,15 @@ def label(score: int | None) -> str:
     return "Bajista" if score <= BEARISH_UPTO else "Neutral"
 
 
-def aggregate(fng: int | None, bullish: int, bearish: int, funding_rates: list[float]) -> Mood:
+def aggregate(
+    fng: int | None,
+    bullish: int,
+    bearish: int,
+    funding_rates: list[float],
+    *,
+    headlines_only: bool = False,
+) -> Mood:
+    """``headlines_only``: the news are RSS headlines, which have no votes at all."""
     parts = {
         "miedo_codicia": fng_component(fng),
         "noticias": news_component(bullish, bearish),
@@ -85,7 +93,11 @@ def aggregate(fng: int | None, bullish: int, bearish: int, funding_rates: list[f
     if parts["noticias"] is not None:
         lines.append(f"Noticias {bullish} alcistas / {bearish} bajistas → {parts['noticias']:+.2f}")
     else:
-        lines.append("Noticias: sin votos (titulares RSS o pocos votos en CryptoPanic)")
+        lines.append(
+            "Noticias: solo titulares, sin sentimiento (no cuentan)"
+            if headlines_only
+            else "Noticias: menos de 3 titulares con voto claro"
+        )
     if parts["funding"] is not None:
         mean_rate = sum(funding_rates) / len(funding_rates)
         lines.append(f"Funding medio {mean_rate * 100:+.4f} % → {parts['funding']:+.2f}")

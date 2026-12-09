@@ -374,7 +374,8 @@ class SentimentService:
                 base,
             )  # fmt: skip
 
-        mood = score.aggregate(fng, bull, bear, rates)
+        rss = self.sources["news"].fetch is None
+        mood = score.aggregate(fng, bull, bear, rates, headlines_only=rss)
         msgs += payloads.sensor(
             "indice",
             mood.score,
@@ -395,6 +396,8 @@ class SentimentService:
                 **self._age(k),
             }
             for k, s in self.sources.items()
+            # Only the news source in use: RSS without a CryptoPanic token, CryptoPanic with one.
+            if s.fetch is not None or k not in ("news", "rss")
         }
         failing = [k for k, s in self.sources.items() if s.fetch is not None and s.entry.error]
         health = "ok" if not failing else "degradada"
