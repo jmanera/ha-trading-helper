@@ -18,11 +18,15 @@ from ha_trading_helper.sentiment.service import SentimentService
 from ha_trading_helper.sentiment.sources import (
     COINMARKETCAL_URL,
     CRYPTOPANIC_URL,
+    DEFAULT_FEEDS,
     FNG_URL,
     FOREX_FACTORY_URL,
     OKX_URL,
     balance,
+    fetch_feeds,
+    headlines,
     parse_events,
+    parse_feed,
     parse_fng,
     parse_funding,
     parse_long_short,
@@ -39,6 +43,21 @@ FNG = {
         {"value": "x", "value_classification": "Fear", "timestamp": "1796601600"},
     ]
 }
+FEED = """<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+<title>CoinDesk: Bitcoin, Ethereum, Crypto News and Price Data</title>
+<item><title>Bitcoin ETFs draw $632M</title><link>https://example.com/a</link>
+<pubDate>Wed, 09 Dec 2026 08:20:00 +0000</pubDate><category>Markets</category></item>
+<item><title>Foundation enters war mode</title><link>https://example.com/b</link>
+<pubDate>Wed, 09 Dec 2026 09:00:00 +0000</pubDate><category>Ethereum</category></item>
+<item><title>Solana outage ends</title><pubDate>not a date</pubDate></item>
+<item><title></title></item>
+</channel></rss>"""
+FEED_2 = """<rss version="2.0"><channel><title>Decrypt</title>
+<item><title>bitcoin etfs draw $632m</title><pubDate>Wed, 09 Dec 2026 08:25:00 +0000</pubDate></item>
+<item><title>Bitcoin dips as the Fed meets</title><pubDate>Wed, 09 Dec 2026 10:00:00 +0000</pubDate></item>
+</channel></rss>"""
+
 NEWS = {
     "results": [
         {
@@ -191,7 +210,7 @@ def test_score_explains_missing_parts() -> None:
     lines = score.aggregate(None, 0, 0, []).explanation
     assert lines == [
         "Miedo y codicia: sin datos",
-        "Noticias: sin votos suficientes o sin clave de CryptoPanic",
+        "Noticias: sin votos (titulares RSS o pocos votos en CryptoPanic)",
         "Funding: sin datos",
     ]
 
@@ -244,6 +263,8 @@ def mock_public(router: respx.MockRouter) -> None:
     router.get(f"{OKX_URL}/api/v5/rubik/stat/contracts/long-short-account-ratio").mock(
         return_value=httpx.Response(200, json=LONG_SHORT)
     )
+    for url, text in zip(DEFAULT_FEEDS, (FEED, FEED_2, "<rss><channel/></rss>"), strict=True):
+        router.get(url).mock(return_value=httpx.Response(200, text=text))
 
 
 def make(tmp_path: Path, **kw: Any) -> tuple[SentimentService, FakePublisher]:
@@ -266,7 +287,14 @@ async def test_without_keys_public_sources_still_work(tmp_path: Path) -> None:
     s = by_topic(msgs)
     assert s["miedo_codicia"]["state"] == "5"
     assert s["miedo_codicia"]["attributes"]["ayer"] == 7
-    assert s["noticias"]["state"] == "sin_clave"
+    news = s["noticias"]["attributes"]
+    assert s["noticias"]["state"] == "Solo titulares" and news["modo"] == "rss"
+    assert [n["titulo"] for n in news["titulares"]] == [
+        "Bitcoin dips as the Fed meets",
+        "Foundation enters war mode",
+        "Bitcoin ETFs draw $632M",
+    ]
+    assert news["titulares"][0]["voto"] == "" and news["fuente"] == "CoinDesk, Decrypt"
     assert s["eventos"]["state"] == "None"
     assert s["eventos"]["attributes"]["configurada"] is False
     assert s["fed"]["state"] == "2026-12-09T19:00:00+00:00"
@@ -285,7 +313,7 @@ async def test_with_keys_news_and_events(tmp_path: Path) -> None:
     service, _ = make(tmp_path, cryptopanic_token="tok", coinmarketcal_key="key")  # noqa: S106
     with respx.mock(assert_all_called=False) as router:
         mock_public(router)
-        news = router.get(f"{CRYPTOPANIC_URL}/developer/v2/posts/").mock(
+        news = router.get(f"{CRYPTOPANIC_URL}/growth/v2/posts/").mock(
             return_value=httpx.Response(200, json=NEWS)
         )
         events = router.get(f"{COINMARKETCAL_URL}/events").mock(
@@ -296,6 +324,8 @@ async def test_with_keys_news_and_events(tmp_path: Path) -> None:
     assert events.calls.last.request.headers["x-api-key"] == "key"
     s = by_topic(msgs)
     assert s["noticias"]["state"] == "Neutral"
+    assert s["noticias"]["attributes"]["modo"] == "cryptopanic"
+    assert not service.sources["rss"].fetch  # RSS is only the fallback
     assert s["noticias"]["attributes"]["titulares"][0]["voto"] == "bajista"
     assert s["eventos"]["state"] == "2"  # the November listing is gone
     assert s["eventos"]["attributes"]["eventos"][0]["titulo"] == "Mainnet upgrade"
@@ -349,3 +379,37 @@ def test_corrupt_saved_file_is_ignored(tmp_path: Path) -> None:
     (tmp_path / "sentiment.json").write_text("{not json", encoding="utf-8")
     service, _ = make(tmp_path)
     assert service.sources["fng"].entry.at is None
+
+
+# --- RSS --------------------------------------------------------------------------------
+
+
+def test_feed_items_and_coin_filter() -> None:
+    items = parse_feed(FEED, "https://example.com/rss")
+    assert [i["source"] for i in items] == ["CoinDesk"] * 3
+    assert items[0]["at"] == "2026-12-09T08:20:00+00:00" and items[2]["at"] is None
+    found = headlines(items, ["BTC", "ETH"])
+    assert [(n.title, n.currencies) for n in found] == [
+        ("Foundation enters war mode", ("ETH",)),  # named in the category
+        ("Bitcoin ETFs draw $632M", ("BTC",)),
+    ]
+    assert not found[0].voted and found[0].vote == ""
+    assert len(headlines(items, [])) == 3  # no coins: every headline
+    assert headlines(items, ["SOL"])[0].title == "Solana outage ends"
+    assert headlines(items, ["XYZ"]) == []
+    assert balance(found).total == 0  # headlines without votes never count
+
+
+@respx.mock
+async def test_fetch_feeds_keeps_the_ones_that_answer() -> None:
+    respx.get("https://a.test/rss").mock(return_value=httpx.Response(200, text=FEED_2))
+    respx.get("https://b.test/rss").mock(return_value=httpx.Response(429))
+    respx.get("https://c.test/rss").mock(return_value=httpx.Response(200, text="<not xml"))
+    out = await fetch_feeds(["https://a.test/rss", "https://b.test/rss", "https://c.test/rss"])
+    assert len(out["items"]) == 2 and len(out["errors"]) == 2
+    try:
+        await fetch_feeds(["https://b.test/rss"])
+    except RuntimeError as exc:
+        assert "ningún feed" in str(exc)
+    else:
+        raise AssertionError("all feeds failing must raise")

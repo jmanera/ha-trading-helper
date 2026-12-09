@@ -2,7 +2,9 @@
 
 - alternative.me ``/fng/`` (no key): Fear & Greed Index of crypto, one reading a day, with a
   free history. It is not CoinGecko's index shown in the Fundamentales app: another formula.
-- CryptoPanic (free developer token): latest news with the community's votes.
+- CryptoPanic (paid plans only since 2026): latest news with the community's votes.
+- RSS feeds of crypto outlets (no key), used without a CryptoPanic token: headlines only,
+  without any sentiment, so they never count in the aggregate score.
 - CoinMarketCal (free key): upcoming events of each coin (listings, unlocks, upgrades...).
 - OKX public endpoints (no key): funding rate of the perpetual swaps and the ratio of accounts
   long to accounts short.
@@ -12,9 +14,15 @@
 
 from __future__ import annotations
 
+import asyncio
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import Any
+
+import httpx
+from defusedxml import ElementTree
 
 from ha_trading_helper.fundamentals.sources import JsonApi
 from ha_trading_helper.okx.rate_limit import RateLimiter
@@ -24,6 +32,13 @@ CRYPTOPANIC_URL = "https://cryptopanic.com/api"
 COINMARKETCAL_URL = "https://developers.coinmarketcal.com/v1"
 OKX_URL = "https://www.okx.com"
 FOREX_FACTORY_URL = "https://nfs.faireconomy.media"
+DEFAULT_FEEDS = (
+    "https://www.coindesk.com/arc/outboundfeeds/rss/",
+    "https://cointelegraph.com/rss",
+    "https://decrypt.co/feed",
+)
+# CoinDesk answers 429 to browser-like agents without cookies; an honest name works.
+USER_AGENT = "ha-trading-helper (Home Assistant app; RSS reader)"
 
 FNG_LEVELS_ES = {
     "Extreme Fear": "Miedo extremo",
@@ -95,10 +110,13 @@ class NewsItem:
     positive: int
     negative: int
     important: int
+    voted: bool = True  # False: a headline from RSS, with no votes at all
 
     @property
     def vote(self) -> str:
-        """alcista, bajista or neutral from the community's votes."""
+        """alcista, bajista or neutral from the community's votes; "" without votes."""
+        if not self.voted:
+            return ""
         if self.positive + self.negative < MIN_VOTES or self.positive == self.negative:
             return "neutral"
         return "alcista" if self.positive > self.negative else "bajista"
@@ -147,8 +165,114 @@ class NewsBalance:
 
 
 def balance(items: list[NewsItem]) -> NewsBalance:
-    votes = [n.vote for n in items]
+    votes = [n.vote for n in items if n.voted]
     return NewsBalance(votes.count("alcista"), votes.count("bajista"), votes.count("neutral"))
+
+
+# --- RSS headlines --------------------------------------------------------------------
+
+# Words that name each coin in a headline; any other symbol is matched as itself.
+COIN_WORDS = {
+    "BTC": ("bitcoin", "btc"),
+    "ETH": ("ethereum", "ether", "eth"),
+    "SOL": ("solana", "sol"),
+    "XRP": ("xrp", "ripple"),
+    "BNB": ("bnb", "binance coin"),
+    "DOGE": ("dogecoin", "doge"),
+    "ADA": ("cardano", "ada"),
+}
+
+
+def parse_feed(text: str, url: str = "") -> list[dict[str, Any]]:
+    """Items of an RSS 2.0 feed as plain dicts (stored as they are between restarts)."""
+    root = ElementTree.fromstring(text)
+    channel = root.find("channel")
+    name = (channel.findtext("title") if channel is not None else None) or url
+    # "CoinDesk: Bitcoin, Ethereum, Crypto News..." -> "CoinDesk"; "Decrypt" stays.
+    name = re.split(r"\s*[:|–—]\s|\s-\s", name.strip())[0]
+    out = []
+    for item in root.iter("item"):
+        title = (item.findtext("title") or "").strip()
+        if not title:
+            continue
+        try:
+            at = parsedate_to_datetime(item.findtext("pubDate") or "").astimezone(UTC)
+        except (TypeError, ValueError):
+            at = None
+        tags = [c.text.strip() for c in item.findall("category") if c.text and c.text.strip()]
+        out.append(
+            {
+                "at": at.isoformat() if at else None,
+                "title": title,
+                "source": name,
+                "url": (item.findtext("link") or "").strip(),
+                "tags": tags[:10],
+            }
+        )
+    return out
+
+
+def mentions(text: str, coin: str) -> bool:
+    words = COIN_WORDS.get(coin.upper(), (coin.lower(),))
+    return any(re.search(rf"\b{re.escape(w)}\b", text, re.IGNORECASE) for w in words)
+
+
+def headlines(items: list[dict[str, Any]], currencies: list[str]) -> list[NewsItem]:
+    """Newest first, one per title, only those naming one of the coins (all if none given)."""
+    seen: set[str] = set()
+    out: list[NewsItem] = []
+    for row in items:
+        title = str(row.get("title") or "")
+        key = title.casefold()
+        if not title or key in seen:
+            continue
+        text = " ".join([title, *map(str, row.get("tags") or [])])
+        coins = tuple(c.upper() for c in currencies if mentions(text, c))
+        if currencies and not coins:
+            continue
+        seen.add(key)
+        out.append(
+            NewsItem(
+                at=_ts(row.get("at")),
+                title=title,
+                source=str(row.get("source") or ""),
+                url=str(row.get("url") or ""),
+                currencies=coins,
+                positive=0,
+                negative=0,
+                important=0,
+                voted=False,
+            )
+        )
+    return sorted(out, key=lambda n: n.at or datetime.min.replace(tzinfo=UTC), reverse=True)
+
+
+async def fetch_feeds(urls: list[str], http: httpx.AsyncClient | None = None) -> dict[str, Any]:
+    """Every feed at once; a feed that fails is reported and the others are kept."""
+    client = http or httpx.AsyncClient(
+        timeout=20.0, follow_redirects=True, headers={"User-Agent": USER_AGENT}
+    )
+
+    async def one(url: str) -> list[dict[str, Any]]:
+        response = await client.get(url)
+        response.raise_for_status()
+        return parse_feed(response.text, url)
+
+    try:
+        results = await asyncio.gather(*(one(u) for u in urls), return_exceptions=True)
+    finally:
+        if http is None:
+            await client.aclose()
+    items: list[dict[str, Any]] = []
+    errors: list[str] = []
+    for url, result in zip(urls, results, strict=True):
+        if isinstance(result, BaseException):
+            errors.append(f"{url}: {str(result)[:120] or type(result).__name__}")
+        else:
+            items += result
+    if urls and len(errors) == len(urls):
+        raise RuntimeError("ningún feed RSS responde: " + "; ".join(errors))
+    return {"items": items, "errors": errors}
 
 
 # --- CoinMarketCal ----------------------------------------------------------------------

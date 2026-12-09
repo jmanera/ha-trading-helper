@@ -1,16 +1,22 @@
 configuration:
-  cryptopanic_token:
-    name: Token de CryptoPanic
-    description: Opcional y gratuito (cryptopanic.com/developers/api). Sin él no hay noticias ni balance de votos.
-  cryptopanic_plan:
-    name: Plan de CryptoPanic
-    description: Parte de la dirección de la API según tu plan. Vacío = developer (el gratuito).
   news_currencies:
     name: Monedas de las noticias
-    description: Símbolos cuyas noticias se leen, por ejemplo BTC y ETH.
+    description: Solo se muestran titulares que nombran estas monedas (BTC, ETH...). Vacío = todos.
+  news_feeds:
+    name: Feeds RSS de noticias
+    description: Medios cripto de los que se leen titulares, sin sentimiento, cuando no hay token de CryptoPanic.
+  rss_refresh_minutes:
+    name: Titulares RSS cada (minutos)
+    description: Por defecto 30.
+  cryptopanic_token:
+    name: Token de CryptoPanic (de pago)
+    description: Opcional. Desde 2026 la API de CryptoPanic solo tiene planes de pago. Con token, las noticias llevan los votos alcista/bajista y cuentan en el indicador.
+  cryptopanic_plan:
+    name: Plan de CryptoPanic
+    description: Parte de la dirección de la API de tu plan, como aparece en tu panel de CryptoPanic. Por defecto growth.
   news_refresh_minutes:
-    name: Noticias cada (minutos)
-    description: El plan gratuito tiene una cuota mensual pequeña; 180 minutos son unas 240 consultas al mes.
+    name: CryptoPanic cada (minutos)
+    description: Los planes tienen cuota mensual; 180 minutos son unas 240 consultas al mes.
   coinmarketcal_key:
     name: Clave de CoinMarketCal
     description: Opcional y gratuita (coinmarketcal.com/en/developer). Sin ella no hay eventos cripto.

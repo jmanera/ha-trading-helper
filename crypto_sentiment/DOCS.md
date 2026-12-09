@@ -1,8 +1,9 @@
 # Sentimiento Cripto
 
 Reúne en Home Assistant lo que suele mover el mercado cripto y que hoy está repartido entre
-varias apps: el **índice de miedo y codicia**, **noticias con los votos** alcistas y bajistas
-de la comunidad, **eventos de cada moneda** (listados, desbloqueos, actualizaciones), el
+varias apps: el **índice de miedo y codicia**, los **titulares** de los medios cripto (o, con
+CryptoPanic de pago, las noticias con los votos alcistas y bajistas de la comunidad), los
+**eventos de cada moneda** (listados, desbloqueos, actualizaciones), el
 **calendario de la Fed** y los **datos macro** de alto impacto, el **funding** y la proporción
 **long/short** de los perpetuos de OKX, y un **indicador agregado** que los resume.
 
@@ -13,28 +14,38 @@ de la comunidad, **eventos de cada moneda** (listados, desbloqueos, actualizacio
 ## Requisitos
 
 - App **Mosquitto broker** e integración **MQTT**. Las credenciales se toman del Supervisor.
-- Nada más: sin claves funcionan miedo y codicia, Fed, calendario macro, posicionamiento y el
-  indicador agregado.
+- Nada más: sin claves funcionan miedo y codicia, titulares, Fed, calendario macro,
+  posicionamiento y el indicador agregado.
 
-## Claves opcionales (gratuitas)
+## Noticias
 
-| Fuente | Para qué | Cómo conseguirla | Opción |
-|---|---|---|---|
-| [CryptoPanic](https://cryptopanic.com/developers/api/) | titulares con votos y balance alcista/bajista | crea una cuenta, entra en *Developers → API* y copia el *auth token* del plan gratuito | `cryptopanic_token` |
-| [CoinMarketCal](https://coinmarketcal.com/en/developer/register) | próximos eventos de cada moneda | regístrate como desarrollador y copia la *API key* del panel | `coinmarketcal_key` |
+**Sin clave (por defecto):** titulares de los feeds RSS de CoinDesk, Cointelegraph y Decrypt
+(`news_feeds`), cada 30 minutos, solo los que nombran alguna moneda de `news_currencies`
+(BTC y ETH: “bitcoin”, “ethereum”, “ether”... en el título o las categorías). Son **solo
+titulares, sin sentimiento**: no cuentan en el indicador agregado.
 
-Sin ellas, sus sensores dicen “sin clave” y el panel explica qué falta; el resto sigue igual.
-El plan gratuito de CryptoPanic tiene una cuota mensual pequeña: por eso las noticias se
-piden cada 3 horas (`news_refresh_minutes`, unas 240 consultas al mes). Si tu plan permite
-más, baja el intervalo. Si CryptoPanic cambia la dirección de su API para tu plan, ajusta
-`cryptopanic_plan` (por defecto `developer`).
+Las fuentes de noticias con sentimiento ya no son gratuitas (comprobado el 9/12/2026): la API
+de CryptoPanic solo tiene planes de pago (desde 50 $/semana), CoinDesk Data retiró su plan
+gratuito el 21/5/2026 y las noticias de Alpha Vantage son Premium.
+
+**Con CryptoPanic (de pago):** pon el *auth token* de tu panel de API en `cryptopanic_token`
+y, en `cryptopanic_plan`, la parte de la dirección de la API de tu plan (por defecto
+`growth`). Las noticias pasan a llevar los votos de la comunidad, el panel muestra el balance
+alcista/bajista y cuentan en el indicador. Se piden cada 3 horas (`news_refresh_minutes`,
+unas 240 consultas al mes) para no agotar la cuota.
+
+## Clave opcional de eventos
+
+Los eventos de cada moneda salen de [CoinMarketCal](https://coinmarketcal.com/en/developer/register):
+regístrate como desarrollador, copia la *API key* de tu panel y ponla en `coinmarketcal_key`.
+Sin ella, el sensor de eventos queda sin valor y el panel explica qué falta.
 
 ## Fuentes y ritmo
 
 | Sensor | Fuente | Cada | Notas |
 |---|---|---|---|
 | `sensor.crypto_sentiment_miedo_codicia` | alternative.me `/fng/` | 60 min | 0-100, clasificación, ayer, hace 7 y 30 días e histórico de 31 días. No es el índice de CoinGecko que muestra la app Fundamentales: otra fórmula, otros valores |
-| `sensor.crypto_sentiment_noticias` | CryptoPanic | 180 min | estado Alcista / Neutral / Bajista; atributos con los 10 últimos titulares |
+| `sensor.crypto_sentiment_noticias` | RSS o CryptoPanic | 30 / 180 min | con RSS, estado “Solo titulares”; con CryptoPanic, Alcista / Neutral / Bajista. Atributos con los 10 últimos titulares |
 | `sensor.crypto_sentiment_eventos` | CoinMarketCal | 360 min | nº de eventos desde ayer; los 10 más próximos con categoría y confianza |
 | `sensor.crypto_sentiment_fed` | lista fija (federalreserve.gov) | — | marca de tiempo de la próxima decisión; texto con la hora de España y rueda de prensa |
 | `sensor.crypto_sentiment_macro` | Forex Factory (semana en curso) | 240 min | datos de alto impacto de `macro_countries` (USD: IPC, empleo, Fed...) |
@@ -64,9 +75,10 @@ calendario de 2028.
 Tres componentes, cada uno de −1 (bajista) a +1 (alcista):
 
 - **Miedo y codicia** (peso 50 %): `(índice − 50) / 50`.
-- **Noticias** (30 %): `(alcistas − bajistas) / (alcistas + bajistas)`, solo con 3 o más
-  titulares con voto claro. Un titular es alcista o bajista si tiene al menos 2 votos y
-  ganan los positivos o los negativos.
+- **Noticias** (30 %), solo con CryptoPanic: `(alcistas − bajistas) / (alcistas + bajistas)`,
+  con 3 o más titulares con voto claro. Un titular es alcista o bajista si tiene al menos 2
+  votos y ganan los positivos o los negativos. Los titulares RSS no tienen votos: con ellos el
+  indicador usa miedo y codicia (≈ 71 %) y funding (≈ 29 %).
 - **Funding** (20 %): media del funding de las monedas; 0,01 % por 8 h es neutro y cada
   0,03 % por encima suma +1 (largos pagando mucho), por debajo resta.
 

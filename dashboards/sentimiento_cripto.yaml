@@ -152,22 +152,23 @@ views:
           - type: markdown
             content: |-
               {% set e = 'sensor.crypto_sentiment_noticias' %}
-              {% if state_attr(e, 'configurada') == false %}
-              {{ state_attr(e, 'texto') }}
+              {% set rss = state_attr(e, 'modo') == 'rss' %}
+              {% if rss %}
+              <sub>{{ state_attr(e, 'texto') }}</sub>
               {% else %}
               **Balance: {{ states(e) }}** · 🟢 {{ state_attr(e, 'alcistas') }} alcistas ·
               🔴 {{ state_attr(e, 'bajistas') }} bajistas · ⚪ {{ state_attr(e, 'neutrales') }} sin voto claro
+              {% endif %}
 
               {% set voto = {'alcista': '🟢', 'bajista': '🔴', 'neutral': '⚪'} %}
               {% for n in state_attr(e, 'titulares') or [] -%}
-              {{ voto.get(n.voto, '⚪') }} {{ as_timestamp(n.hora) | timestamp_custom('%d/%m %H:%M') if n.hora }} · {% if n.url %}[{{ n.titulo }}]({{ n.url }}){% else %}{{ n.titulo }}{% endif %}
-              <sub>{{ n.fuente }}{{ ' · ' ~ n.monedas | join(', ') if n.monedas }} · 👍 {{ n.positivos }} 👎 {{ n.negativos }}</sub>
+              {{ voto.get(n.voto, '📰') }} {{ as_timestamp(n.hora) | timestamp_custom('%d/%m %H:%M') if n.hora }} · {% if n.url %}[{{ n.titulo }}]({{ n.url }}){% else %}{{ n.titulo }}{% endif %}
+              <sub>{{ n.fuente }}{{ ' · ' ~ n.monedas | join(', ') if n.monedas }}{{ ' · 👍 ' ~ n.positivos ~ ' 👎 ' ~ n.negativos if not rss }}</sub>
 
               {% else %}
               Sin noticias todavía.
               {% endfor %}
-              {% endif %}
-              <sub>Votos de la comunidad de CryptoPanic.</sub>
+              <sub>Fuente: {{ state_attr(e, 'fuente') or '—' }}{{ ' (votos de la comunidad)' if not rss }}.</sub>
 
       # --- Eventos cripto ------------------------------------------------------------
       - type: grid
@@ -200,10 +201,10 @@ views:
           - type: markdown
             content: |-
               {% set e = 'sensor.crypto_sentiment_estado' %}
-              {% set nombres = {'fng': 'Miedo y codicia', 'news': 'Noticias', 'events': 'Eventos',
+              {% set nombres = {'fng': 'Miedo y codicia', 'news': 'CryptoPanic', 'rss': 'Titulares RSS', 'events': 'Eventos',
                                 'macro': 'Calendario macro', 'positioning': 'Posicionamiento'} %}
               | Fuente | Actualizada | Estado |
               |:--|:--|:--|
               {% for k, s in (state_attr(e, 'fuentes') or {}).items() -%}
-              | {{ nombres.get(k, k) }} | {{ as_timestamp(s.actualizado) | timestamp_custom('%d/%m %H:%M') if s.actualizado else '—' }} | {{ ('⚠️ ' ~ s.error) if s.error else ('✔' if s.configurada else 'sin clave') }} |
+              | {{ nombres.get(k, k) }} | {{ as_timestamp(s.actualizado) | timestamp_custom('%d/%m %H:%M') if s.actualizado else '—' }} | {{ ('⚠️ ' ~ s.error) if s.error else ('✔' if s.configurada else '—') }} |
               {% endfor %}

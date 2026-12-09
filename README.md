@@ -73,12 +73,13 @@ CoinGecko, DefiLlama y GitHub ([cómo puntúa](crypto_fundamentals/DOCS.md)).
 ### 🌡️ Sentimiento Cripto
 
 Un panel **Sentimiento Cripto** que reúne lo que puede mover el mercado: índice de **miedo y
-codicia** (alternative.me) con su histórico, **noticias** de CryptoPanic con el voto alcista o
-bajista de la comunidad, **eventos** de cada moneda (CoinMarketCal), la **próxima reunión de
+codicia** (alternative.me) con su histórico, los **titulares** de CoinDesk, Cointelegraph y
+Decrypt sobre BTC y ETH, **eventos** de cada moneda (CoinMarketCal), la **próxima reunión de
 la Fed** destacada con la hora de España, los **datos macro** de alto impacto (IPC, empleo),
 el **funding** y el **long/short** de BTC y ETH en OKX, y un **indicador agregado** alcista,
-neutral o bajista que explica de dónde sale. Funciona sin claves; las de CryptoPanic y
-CoinMarketCal son gratuitas y opcionales ([cómo obtenerlas y cómo calcula](crypto_sentiment/DOCS.md)).
+neutral o bajista que explica de dónde sale. Funciona sin claves; la de CoinMarketCal
+(eventos) y un plan de pago de CryptoPanic (noticias con votos) son opcionales
+([cómo obtenerlas y cómo calcula](crypto_sentiment/DOCS.md)).
 Es **orientativo**: describe el ánimo del mercado, no es una recomendación de inversión.
 
 ### ⌚ Y en la muñeca
@@ -157,7 +158,7 @@ flowchart LR
     W[Esfera Wear OS<br/>complicaciones de HA]
     OKX -- velas públicas --> S & I & F
     APIs[(CoinGecko · DefiLlama<br/>GitHub)] --> F
-    SAPIs[(alternative.me · CryptoPanic<br/>CoinMarketCal · Forex Factory)] --> C
+    SAPIs[(alternative.me · RSS de medios<br/>CoinMarketCal · Forex Factory)] --> C
     OKX -- funding y long/short --> C
     OKX -- clave de solo lectura --> J
     S & I & J & C -- MQTT Discovery --> M --> UI

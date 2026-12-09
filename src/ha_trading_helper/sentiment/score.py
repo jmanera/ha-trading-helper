@@ -4,7 +4,8 @@ Three components, each turned into a number from -1 (bearish) to +1 (bullish):
 
 - Fear & Greed (weight 50 %): ``(index - 50) / 50``.
 - News balance (30 %): ``(bullish - bearish) / (bullish + bearish)`` over CryptoPanic's
-  headlines with a clear vote; it counts only with at least 3 such headlines.
+  headlines with a clear vote; it counts only with at least 3 such headlines. RSS headlines
+  have no votes and never count.
 - Funding (20 %): the mean funding rate of the coins' perpetual swaps. OKX's neutral rate is
   0.01 % per 8 h; each 0.03 % above it is +1 (longs paying a lot), below it towards -1.
 
@@ -84,7 +85,7 @@ def aggregate(fng: int | None, bullish: int, bearish: int, funding_rates: list[f
     if parts["noticias"] is not None:
         lines.append(f"Noticias {bullish} alcistas / {bearish} bajistas → {parts['noticias']:+.2f}")
     else:
-        lines.append("Noticias: sin votos suficientes o sin clave de CryptoPanic")
+        lines.append("Noticias: sin votos (titulares RSS o pocos votos en CryptoPanic)")
     if parts["funding"] is not None:
         mean_rate = sum(funding_rates) / len(funding_rates)
         lines.append(f"Funding medio {mean_rate * 100:+.4f} % → {parts['funding']:+.2f}")

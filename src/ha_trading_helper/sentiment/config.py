@@ -8,17 +8,21 @@ from __future__ import annotations
 from pydantic import Field
 
 from ha_trading_helper.config import Settings
+from ha_trading_helper.sentiment.sources import DEFAULT_FEEDS
 
 
 class SentimentSettings(Settings):
     base_topic: str = "crypto_sentiment"
     timezone: str = "Europe/Madrid"
 
-    # CryptoPanic: free developer token from https://cryptopanic.com/developers/api/
-    cryptopanic_token: str = ""
-    cryptopanic_plan: str = "developer"  # the plan's part of the URL: developer, growth...
+    # News. Without a CryptoPanic token (paid plans only since 2026): RSS headlines of crypto
+    # outlets, without sentiment. With one: CryptoPanic's news with the community's votes.
     news_currencies: list[str] = Field(default_factory=lambda: ["BTC", "ETH"])
-    # The free plan has a small monthly quota: one call every 3 h is 240 calls a month.
+    news_feeds: list[str] = Field(default_factory=lambda: list(DEFAULT_FEEDS))
+    rss_refresh_minutes: int = 30
+    cryptopanic_token: str = ""
+    cryptopanic_plan: str = "growth"  # the plan's part of the API URL, as in your dashboard
+    # Even paid plans have a monthly quota: one call every 3 h is 240 calls a month.
     news_refresh_minutes: int = 180
 
     # CoinMarketCal: free key from https://coinmarketcal.com/en/developer/register

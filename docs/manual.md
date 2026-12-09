@@ -160,9 +160,9 @@ make journal                              # panel en http://localhost:8099
 ## Sentimiento Cripto (quinta app)
 
 [crypto_sentiment/](../crypto_sentiment/) publica por MQTT los sensores
-`sensor.crypto_sentiment_*`: miedo y codicia (alternative.me), noticias con votos
-(CryptoPanic, token gratuito opcional), eventos cripto (CoinMarketCal, clave gratuita
-opcional), próxima decisión de la Fed con hora de España, datos macro de alto impacto
+`sensor.crypto_sentiment_*`: miedo y codicia (alternative.me), titulares RSS de medios cripto
+(o noticias con votos con un plan de pago de CryptoPanic), eventos cripto (CoinMarketCal,
+clave opcional), próxima decisión de la Fed con hora de España, datos macro de alto impacto
 (Forex Factory), funding y long/short de BTC y ETH (OKX) y un indicador agregado 0-100
 **orientativo**. Panel: [dashboards/sentimiento_cripto.yaml](../dashboards/sentimiento_cripto.yaml).
 Fuentes, ritmos, claves y cálculo: [crypto_sentiment/DOCS.md](../crypto_sentiment/DOCS.md);
@@ -227,7 +227,7 @@ make app-bundle          # crea una carpeta por app en dist/ (también dist/cryp
 | **HA Trading Helper** | app **Mosquitto broker** e integración MQTT | copia `dashboards/ha_trading_helper.yaml` como panel nuevo y adapta `notify.notify` en la automatización de ejemplo |
 | **Monitor intradía** | Mosquitto e integración MQTT | panel `dashboards/intraday_monitor.yaml` y aviso de ejemplo |
 | **Bitácora OKX** | clave de OKX de solo lectura; recomendado la app **MariaDB** | crea la base y el usuario en MariaDB, rellena las opciones y activa *Mostrar en la barra lateral* ([guía](../okx_journal/DOCS.md)) |
-| **Sentimiento Cripto** | Mosquitto e integración MQTT; claves gratuitas opcionales de CryptoPanic y CoinMarketCal | panel `dashboards/sentimiento_cripto.yaml` ([guía](../crypto_sentiment/DOCS.md)) |
+| **Sentimiento Cripto** | Mosquitto e integración MQTT; opcionales: clave de CoinMarketCal y plan de pago de CryptoPanic | panel `dashboards/sentimiento_cripto.yaml` ([guía](../crypto_sentiment/DOCS.md)) |
 
 Las credenciales de MQTT se obtienen solas del Supervisor. La app de señales, al arrancar,
 hace un ciclo, lo repite tras cada cierre de vela (con 4 h: 00, 04, 08, 12, 16

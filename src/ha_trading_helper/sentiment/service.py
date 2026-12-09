@@ -29,8 +29,11 @@ from ha_trading_helper.sentiment.sources import (
     CoinMarketCal,
     CryptoPanic,
     ForexFactory,
+    NewsItem,
     OkxPublic,
     balance,
+    fetch_feeds,
+    headlines,
     parse_events,
     parse_fng,
     parse_funding,
@@ -43,7 +46,6 @@ log = structlog.get_logger(__name__)
 TICK_SECONDS = 60
 REPUBLISH = timedelta(minutes=15)  # the Fed countdown and "past" flags move with the clock
 RETRY_AFTER_ERROR = 30  # minutes: a failed source is asked again sooner than its interval
-NO_KEY = "sin_clave"
 
 
 @dataclass
@@ -97,6 +99,8 @@ class SentimentService:
             "news": Source(
                 "news", s.news_refresh_minutes, self._news if s.cryptopanic_token else None
             ),
+            # Without a (paid) CryptoPanic token, headlines from RSS feeds, without sentiment.
+            "rss": Source("rss", s.rss_refresh_minutes, None if s.cryptopanic_token else self._rss),
             "events": Source(
                 "events", s.events_refresh_minutes, self._events if s.coinmarketcal_key else None
             ),
@@ -136,6 +140,9 @@ class SentimentService:
             s.cryptopanic_token, s.cryptopanic_plan, **self.client_kwargs
         ) as api:
             return await api.posts(s.news_currencies)
+
+    async def _rss(self) -> Any:
+        return await fetch_feeds(self.settings.news_feeds)
 
     async def _events(self) -> Any:
         async with CoinMarketCal(self.settings.coinmarketcal_key, **self.client_kwargs) as api:
@@ -208,11 +215,25 @@ class SentimentService:
         }
         return now.value, attrs
 
+    def _rows(self, items: list[NewsItem]) -> list[dict[str, Any]]:
+        return [
+            {
+                "hora": n.at.astimezone(self.tz).isoformat() if n.at else None,
+                "titulo": n.title[:160],
+                "fuente": n.source,
+                "monedas": list(n.currencies[:4]),
+                "voto": n.vote,
+                "positivos": n.positive,
+                "negativos": n.negative,
+                "url": n.url[:200],
+            }
+            for n in items[: payloads.MAX_ITEMS]
+        ]
+
     def news_sensor(self) -> tuple[str, dict[str, Any], tuple[int, int]]:
         src = self.sources["news"]
         if src.fetch is None:
-            text = "Añade un token gratuito de CryptoPanic en las opciones."
-            return NO_KEY, {"configurada": False, "texto": text}, (0, 0)
+            return self.rss_sensor()
         items = parse_news(src.entry.data)
         b = balance(items)
         state = (
@@ -226,24 +247,32 @@ class SentimentService:
             "bajistas": b.bearish,
             "neutrales": b.neutral,
             "balance": None if b.balance is None else round(b.balance, 2),
-            "titulares": [
-                {
-                    "hora": n.at.astimezone(self.tz).isoformat() if n.at else None,
-                    "titulo": n.title[:160],
-                    "fuente": n.source,
-                    "monedas": list(n.currencies[:4]),
-                    "voto": n.vote,
-                    "positivos": n.positive,
-                    "negativos": n.negative,
-                    "url": n.url[:200],
-                }
-                for n in items[: payloads.MAX_ITEMS]
-            ],
+            "titulares": self._rows(items),
+            "modo": "cryptopanic",
             "configurada": True,
             "fuente": "CryptoPanic",
             **self._age("news"),
         }
         return state, attrs, (b.bullish, b.bearish)
+
+    def rss_sensor(self) -> tuple[str, dict[str, Any], tuple[int, int]]:
+        """Headlines only: no votes, so the news never count in the aggregate score."""
+        data = self.sources["rss"].entry.data or {}
+        items = headlines(data.get("items") or [], self.settings.news_currencies)
+        attrs = {
+            "modo": "rss",
+            "configurada": True,
+            "alcistas": None,
+            "bajistas": None,
+            "neutrales": None,
+            "balance": None,
+            "titulares": self._rows(items),
+            "fuente": ", ".join(sorted({n.source for n in items if n.source})) or "RSS",
+            "errores_feeds": data.get("errors") or [],
+            "texto": "Titulares de medios cripto, sin sentimiento: no cuentan en el indicador.",
+            **self._age("rss"),
+        }
+        return ("Solo titulares" if items else "Sin datos"), attrs, (0, 0)
 
     def events_sensor(self, now: datetime) -> tuple[int | None, dict[str, Any]]:
         src = self.sources["events"]

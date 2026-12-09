@@ -15,8 +15,13 @@ Probamos las fuentes el 9/12/2026:
   sin clave. CoinGlass tiene una API de pago.
 - **Forex Factory** `ff_calendar_thisweek.json`: gratis y sin clave, solo la semana en curso;
   responde 429 con `retry-after: 300` si se le pregunta seguido. Investing.com no tiene API.
-- **CryptoPanic** y **CoinMarketCal**: necesitan clave gratuita; la de CryptoPanic tiene cuota
-  mensual pequeña.
+- **CryptoPanic** y **CoinMarketCal**: necesitan clave. La API de CryptoPanic solo tiene
+  planes de pago; las otras fuentes de noticias con sentimiento tampoco son gratuitas ya
+  (CoinDesk Data retiró su plan gratuito el 21/5/2026; las noticias de Alpha Vantage son
+  Premium). GDELT es gratis, pero mezcla noticias sin relación, limita a una consulta cada
+  5 s y su tono mide el lenguaje, no si la noticia es alcista.
+- **RSS** de CoinDesk, Cointelegraph y Decrypt: gratis y sin clave, solo titulares. CoinDesk
+  responde 429 a agentes que imitan un navegador; con un User-Agent propio responde.
 - **Fed**: no hay API del calendario; lo publica federalreserve.gov (2027 revisado el
   12/11/2026).
 
@@ -26,7 +31,10 @@ Probamos las fuentes el 9/12/2026:
    sensores por **MQTT Discovery**, como el Monitor intradía, y el panel es Lovelace con
    tarjetas estándar (`dashboards/sentimiento_cripto.yaml`): así los datos sirven también para
    automatizaciones (avisar el día de la Fed, por ejemplo) y para la tablet.
-2. **Claves opcionales**: sin ellas, noticias y eventos dicen “sin clave” y el resto funciona.
+2. **Claves opcionales**: sin ellas funciona todo salvo los eventos. Las noticias son, por
+   defecto, titulares RSS **sin sentimiento**, que no cuentan en el indicador; con un token de
+   CryptoPanic (de pago) pasan a ser noticias con votos y entran en el cálculo. No inventamos
+   un sentimiento por palabras clave: sería ruido presentado como dato.
 3. **Un reloj por fuente** y respuestas crudas guardadas en `/data/sentiment.json`: los
    reinicios no gastan cuota y un cambio en el cálculo se ve sin volver a preguntar. Una fuente
    que falla conserva su último dato y se reintenta a los 30 min.
