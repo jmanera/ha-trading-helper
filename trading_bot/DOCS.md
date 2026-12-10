@@ -55,9 +55,10 @@ solo las del bot: cada moneda distinta del EUR con su cantidad, precio y valor e
 resultado, si la abrió el bot o no y los TP/SL que tiene puestos en OKX (o «Sin protección»).
 Las posiciones de menos de 1 € (configurable) se ocultan.
 
-El resultado se muestra en euros y en porcentaje, con el total arriba. En las compras del bot
-se calcula desde su precio de entrada. En las demás es el resultado no realizado que calcula
-OKX, en dólares, pasado a euros con el valor de la propia posición. La pestaña se actualiza
+El resultado se muestra en euros y en porcentaje, con el total arriba. Es el mismo que muestra
+OKX: su resultado no realizado frente a su coste medio, que OKX da en dólares y aquí se pasa a
+euros al precio USDT/EUR. Solo si OKX no da la cifra se calcula desde la compra del bot.
+Cada par enlaza a su gráfico en OKX. La pestaña se actualiza
 sola cada minuto, con 3 peticiones a OKX muy por debajo de sus límites.
 
 Debajo está el historial de compras del bot con el estado de su OCO (`live`, `effective`

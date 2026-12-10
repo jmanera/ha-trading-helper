@@ -29,7 +29,7 @@ y el SL (−{{ p.stop_loss_pct|num }} %) se calculan sobre el precio real de com
 <tbody>
 {% for s in r.suggestions %}{% set v = s.evaluation.values %}
 <tr>
-  <td><b>{{ s.pair }}</b></td>
+  <td><b><a href="{{ s.pair|okx_url }}" target="_blank" rel="noopener" title="Abrir el gráfico en OKX">{{ s.pair }} ↗</a></b></td>
   <td>{{ s.entry|price }}</td>
   <td class="pos">{{ s.take_profit|price }}</td>
   <td class="neg">{{ s.stop_loss|price }}</td>
@@ -55,7 +55,7 @@ y el SL (−{{ p.stop_loss_pct|num }} %) se calculan sobre el precio real de com
 <thead><tr><th>Par</th><th>Precio</th><th class="l">Falla</th><th class="l">Valor</th></tr></thead>
 <tbody>
 {% for e in r.near[:25] %}{% set f = e.failed[0] %}
-<tr><td>{{ e.pair }}</td><td>{{ e.close|price }}</td><td class="l">{{ f.label }}</td><td class="l muted">{{ f.detail }}</td></tr>
+<tr><td><a href="{{ e.pair|okx_url }}" target="_blank" rel="noopener" title="Abrir el gráfico en OKX">{{ e.pair }} ↗</a></td><td>{{ e.close|price }}</td><td class="l">{{ f.label }}</td><td class="l muted">{{ f.detail }}</td></tr>
 {% endfor %}
 </tbody></table></div>
 {% endif %}

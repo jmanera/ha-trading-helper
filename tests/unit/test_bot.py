@@ -724,3 +724,52 @@ async def test_holdings_empty_account() -> None:
     )
     async with OkxTradeClient("k", "s", "p") as c:
         assert await c.holdings() == []
+
+
+def test_result_uses_okx_figures_at_usdt_eur_rate() -> None:
+    from ha_trading_helper.bot.portfolio import build
+
+    trade = BotTrade(
+        pair="SOL-EUR",
+        opened=datetime(2026, 12, 1, tzinfo=UTC),
+        demo=False,
+        amount=50,
+        quantity=1,
+        entry=100,
+        suggested=100,
+        take_profit=105,
+        stop_loss=97.5,
+        order_id="o",
+    )
+    sol = Holding(
+        ccy="SOL",
+        equity=1,
+        available=0,
+        frozen=1,
+        equity_usd=125,
+        pnl_usd=20,
+        pnl_ratio=0.19,
+        avg_cost_usd=105,
+    )
+    tickers = [
+        Ticker(inst_id="SOL-EUR", last=110, bid=None, ask=None, volume_24h_quote=1),
+        Ticker(inst_id="USDT-EUR", last=0.9, bid=None, ask=None, volume_24h_quote=1),
+    ]
+    book = build([sol], tickers, [], [trade])
+    pos = book.positions[0]
+    # OKX's figures win over the bot's own entry, converted at USDT-EUR.
+    assert pos.from_okx and pos.by_bot and book.eur_per_usd == 0.9
+    assert pos.pnl_eur == pytest.approx(18) and pos.pnl_pct == pytest.approx(19)
+    assert pos.avg_cost_eur == pytest.approx(94.5)
+    assert Holding.from_api({"ccy": "X", "openAvgPx": "1.5"}).avg_cost_usd == 1.5
+
+
+def test_okx_chart_links(tmp_path: Path) -> None:
+    from ha_trading_helper.bot.web import okx_url
+
+    assert okx_url("SOL-EUR") == "https://www.okx.com/trade-spot/sol-eur"
+    service, _ = make_service(tmp_path, trade=FakeTrade())
+    client = TestClient(create_app(service))
+    client.post("/analizar")
+    assert 'href="https://www.okx.com/trade-spot/sol-eur" target="_blank"' in client.get("/").text
+    assert "https://www.okx.com/trade-spot/doge-eur" in client.get("/operaciones").text

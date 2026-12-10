@@ -49,6 +49,11 @@ def price(value: float | None) -> str:
     return text.replace(",", "_").replace(".", ",").replace("_", ".")
 
 
+def okx_url(pair: str) -> str:
+    """OKX's spot trading page (chart included) for ``pair``, e.g. SOL-EUR."""
+    return f"https://www.okx.com/trade-spot/{pair.lower()}"
+
+
 def num(value: float | None, digits: int = 1) -> str:
     if value is None:
         return "—"
@@ -73,7 +78,7 @@ def create_app(service: BotService, *, timezone: str = "Europe/Madrid") -> FastA
     def when(ts: datetime | None, pattern: str = "%d/%m/%Y %H:%M") -> str:
         return ts.astimezone(tz).strftime(pattern) if ts else "—"
 
-    templates.env.filters.update(price=price, num=num, when=when)
+    templates.env.filters.update(price=price, num=num, when=when, okx_url=okx_url)
 
     def render(request: Request, name: str, status: int = 200, **ctx: Any) -> HTMLResponse:
         base = request.headers.get("X-Ingress-Path", "").rstrip("/")

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Confirmar compra de {{ s.pair }}</h1>
+<p><a href="{{ s.pair|okx_url }}" target="_blank" rel="noopener" title="Abrir el gráfico en OKX">Ver el gráfico de {{ s.pair }} en OKX ↗</a></p>
 <p class="lead">Revisa la orden. Al confirmar se compra a mercado y se pone en OKX una orden OCO con el TP y el SL:
 la que se toque primero vende la posición y cancela la otra.</p>
 <div class="panel">

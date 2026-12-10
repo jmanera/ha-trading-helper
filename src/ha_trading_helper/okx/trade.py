@@ -64,6 +64,7 @@ class Holding(BaseModel):
     equity_usd: float
     pnl_usd: float | None = None  # spotUpl: unrealised P&L that OKX computes, in USD
     pnl_ratio: float | None = None  # spotUplRatio, e.g. 0.05 = +5 %
+    avg_cost_usd: float | None = None  # openAvgPx: OKX's average cost price, in USD
 
     @classmethod
     def from_api(cls, item: dict[str, str]) -> Holding:
@@ -79,6 +80,7 @@ class Holding(BaseModel):
             equity_usd=num("eqUsd") or 0.0,
             pnl_usd=num("spotUpl"),
             pnl_ratio=num("spotUplRatio"),
+            avg_cost_usd=num("openAvgPx"),
         )
 
 

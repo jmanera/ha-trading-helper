@@ -22,23 +22,24 @@
 <h2>Posiciones abiertas</h2>
 {% if book.positions %}
 <div class="panel scroll"><table class="nowrap">
-<thead><tr><th>Moneda</th><th>Origen</th><th>Cantidad</th><th>Precio (€)</th><th>Valor</th><th>Resultado (€)</th><th>Resultado (%)</th><th class="wide">Entrada bot</th><th class="l">TP / SL en OKX</th></tr></thead>
+<thead><tr><th>Moneda</th><th>Origen</th><th>Cantidad</th><th>Precio (€)</th><th>Valor</th><th>Resultado (€)</th><th>Resultado (%)</th><th class="wide">Coste medio (€)</th><th class="wide">Entrada bot</th><th class="l">TP / SL en OKX</th></tr></thead>
 <tbody>
 {% for pos in book.positions %}
 <tr>
-  <td><b>{{ pos.ccy }}</b>{% if pos.available < pos.quantity %}<div class="muted small">{{ pos.available|price }} libres</div>{% endif %}</td>
+  <td><b>{% if pos.price_eur %}<a href="{{ pos.pair|okx_url }}" target="_blank" rel="noopener" title="Abrir el gráfico en OKX">{{ pos.ccy }} ↗</a>{% else %}{{ pos.ccy }}{% endif %}</b>{% if pos.available < pos.quantity %}<div class="muted small">{{ pos.available|price }} libres</div>{% endif %}</td>
   <td>{% if pos.by_bot %}<span class="chip pos">Bot</span>{% else %}<span class="chip">Externa</span>{% endif %}</td>
   <td>{{ pos.quantity|price }}</td>
   <td>{{ pos.price_eur|price }}</td>
   <td>{% if pos.value_eur is not none %}{{ pos.value_eur|num(2) }} €{% else %}{{ pos.value_usd|num(2) }} ${% endif %}</td>
   <td>{{ eur(pos.pnl_eur) }}</td>
   <td>{{ pct(pos.pnl_pct) }}</td>
+  <td class="wide">{{ pos.avg_cost_eur|price }}</td>
   <td class="wide">{% if pos.trade %}{{ pos.trade.entry|price }}{% else %}<span class="muted">—</span>{% endif %}</td>
   <td class="l">{% for a in pos.protections %}<div>{% if a.take_profit %}<span class="pos">TP {{ a.take_profit|price }}</span>{% endif %}{% if a.take_profit and a.stop_loss %} · {% endif %}{% if a.stop_loss %}<span class="neg">SL {{ a.stop_loss|price }}</span>{% endif %} <span class="muted small">{{ a.inst_id }}</span></div>{% else %}<span class="neg small">Sin protección</span>{% endfor %}</td>
 </tr>
 {% endfor %}
 </tbody></table></div>
-<p class="muted small">El resultado de las compras del bot se calcula desde su precio de entrada; el de las demás es el resultado no realizado que calcula OKX, pasado a euros.</p>
+<p class="muted small">Resultado y coste medio son los de OKX (resultado no realizado frente a su coste medio, en USD) pasados a euros{% if book.eur_per_usd %} a {{ book.eur_per_usd|price }} €/USD{% endif %}. Si OKX no da la cifra, se calcula desde la compra del bot.</p>
 {% else %}<div class="panel muted">No tienes posiciones abiertas en OKX.</div>{% endif %}
 {% endif %}
 </div>
@@ -54,7 +55,7 @@
 <tbody>
 {% for t in trades %}
 <tr>
-  <td>{{ t.opened|when }}</td><td><b>{{ t.pair }}</b></td>
+  <td>{{ t.opened|when }}</td><td><b><a href="{{ t.pair|okx_url }}" target="_blank" rel="noopener" title="Abrir el gráfico en OKX">{{ t.pair }} ↗</a></b></td>
   <td>{% if t.demo %}<span class="badge demo">DEMO</span>{% else %}<span class="badge real">REAL</span>{% endif %}</td>
   <td>{{ t.amount|num(2) }} €</td><td>{{ t.quantity|price }}</td><td>{{ t.entry|price }}</td>
   <td class="pos">{{ t.take_profit|price }}</td><td class="neg">{{ t.stop_loss|price }}</td>
