@@ -11,7 +11,23 @@ from pydantic import BaseModel, Field, ValidationError, model_validator
 QUOTE = "EUR"  # every pair the bot looks at, and the currency of the amounts
 
 Bar = Literal["15m", "30m", "1H"]
-BAR_MINUTES: dict[str, int] = {"15m": 15, "30m": 30, "1H": 60}
+HigherBar = Literal["1H", "4H", "1D"]
+BAR_MINUTES: dict[str, int] = {"15m": 15, "30m": 30, "1H": 60, "4H": 240, "1D": 1440}
+BTC_PAIR = f"BTC-{QUOTE}"
+# Coins pegged to a fiat currency: against the EUR they barely move (a 5 % target can take
+# months), so the bot never looks at them.
+STABLECOINS = frozenset(
+    {"USDT", "USDC", "USDG", "USD1", "DAI", "PYUSD", "FDUSD", "TUSD", "USDE", "RLUSD"}
+    | {"EURC", "EURI", "EURQ", "EURR", "EUROP"}
+)
+
+
+def tradable_pair(inst_id: str, state: str = "live", category: str = "1") -> bool:
+    """A live spot pair against the EUR whose base is not a stablecoin."""
+    base, _, quote = inst_id.partition("-")
+    return quote == QUOTE and state == "live" and category in ("1", "") and base not in STABLECOINS
+
+
 CANDLES = 300  # one OKX request; enough to warm up an EMA 100 and the MACD
 
 
@@ -42,6 +58,15 @@ class BotParams(BaseModel):
     macd_slow: int = Field(26, ge=2, le=200)
     macd_signal: int = Field(9, ge=1, le=50)
 
+    # Higher timeframe: on its last closed candle the close is above the EMA (and the EMA
+    # rising), for the pair itself and/or for BTC as the gauge of the whole market.
+    # They keep the intraday rules from buying bounces inside a bigger fall.
+    use_htf: bool = False
+    use_btc: bool = False
+    htf_bar: HigherBar = "4H"
+    htf_ema_period: int = Field(50, ge=2, le=200)
+    htf_rising: bool = True
+
     # Liquidity: 24 h volume in EUR
     use_volume: bool = True
     min_volume_eur: float = Field(10_000.0, ge=0)
@@ -63,6 +88,8 @@ class BotParams(BaseModel):
     def _consistent(self) -> Self:
         if self.macd_fast >= self.macd_slow:
             raise ValueError("la EMA rápida del MACD debe ser menor que la lenta")
+        if BAR_MINUTES[self.htf_bar] <= BAR_MINUTES[self.bar]:
+            raise ValueError("la temporalidad superior debe ser mayor que la de las velas")
         return self
 
     def amount_for(self, available: float) -> float:
@@ -83,6 +110,11 @@ class BotParams(BaseModel):
         if self.use_macd:
             needs.append(self.macd_slow + self.macd_signal)
         return max(needs) + 1
+
+    @property
+    def htf_warmup(self) -> int:
+        """Closed higher-timeframe candles needed for the EMA and its slope."""
+        return self.htf_ema_period + 1
 
 
 class ParamsStore:

@@ -1,13 +1,14 @@
 # Trading Bot
 
-Analiza **todos los pares spot en EUR de OKX** al cerrar cada vela intradía (15m, 30m o 1H)
-y sugiere los que cumplen todas las reglas activas. Si estás de acuerdo con una sugerencia,
+Analiza **todos los pares spot en EUR de OKX** (salvo las stablecoins, como USDT o USDC, que
+apenas se mueven frente al euro) al cerrar cada vela intradía (15m, 30m o 1H) y sugiere los que cumplen todas las reglas activas. Si estás de acuerdo con una sugerencia,
 indicas el importe, revisas la orden y la confirmas: la app compra a mercado y pone en OKX
 una orden **OCO** con el take profit y el stop loss, que protege la posición aunque Home
 Assistant esté apagado.
 
-> No es asesoramiento financiero. Estas reglas no están validadas con datos históricos:
-> úsalas primero en **Demo trading**.
+> No es asesoramiento financiero. En el backtest de un año (dic 2025 – dic 2026, un año
+> bajista) estas reglas **perdieron dinero** con todas las variantes probadas: úsalas
+> primero en **Demo trading**.
 
 ## Reglas por defecto
 
@@ -25,6 +26,19 @@ Se evalúan sobre la **última vela cerrada**:
 
 Todo se cambia en la pestaña **Parámetros** del panel (se guarda en `/data/bot_params.json`).
 Cada regla se puede desactivar.
+
+### Temporalidad superior (desactivada por defecto)
+
+Dos reglas opcionales para no comprar rebotes dentro de una caída mayor. Miran la última vela
+**cerrada** de una temporalidad superior (1H, 4H o 1D):
+
+- **El par por encima de su EMA**: el cierre por encima de la EMA (50 por defecto) y, si
+  marcas «EMA subiendo», la EMA por encima de la de la vela anterior.
+- **BTC por encima de su EMA**: la misma regla con BTC-EUR, como termómetro del mercado.
+
+En el backtest de un año la que mejor salió fue **BTC en 1D sobre su EMA 20**: redujo las
+pérdidas a menos de la mitad, sobre todo porque deja al bot fuera de las caídas largas. Aun
+así, no llegó a ser rentable.
 
 ## Comprar
 

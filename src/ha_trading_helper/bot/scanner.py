@@ -17,7 +17,7 @@ import pandas as pd
 import structlog
 
 from ha_trading_helper import indicators as ind
-from ha_trading_helper.bot.params import CANDLES, QUOTE, BotParams
+from ha_trading_helper.bot.params import BTC_PAIR, CANDLES, BotParams, tradable_pair
 from ha_trading_helper.data.store import candles_to_frame
 from ha_trading_helper.okx.models import Candle, Instrument, Ticker
 
@@ -91,8 +91,45 @@ def _fmt(value: float, digits: int = 1) -> str:
     return f"{value:.{digits}f}".replace(".", ",")
 
 
-def evaluate(pair: str, frame: pd.DataFrame, params: BotParams, volume_eur: float) -> Evaluation:
-    """Check the rules on the last row of ``frame`` (closed candles, oldest first)."""
+def trend(frame: pd.DataFrame, period: int, rising: bool) -> pd.DataFrame:
+    """Higher-timeframe trend on every closed candle: ``close``, ``ema`` and ``ok`` (close
+    above the EMA and, when ``rising``, the EMA above its previous value)."""
+    close = frame["close"].astype(float)
+    ema = ind.ema(close, period)
+    ok = close > ema
+    if rising:
+        ok &= ema > ema.shift(1)
+    return pd.DataFrame({"close": close, "ema": ema, "ok": ok}, index=frame.index)
+
+
+def trend_check(key: str, who: str, frame: pd.DataFrame | None, params: BotParams) -> Check:
+    rising = " y subiendo" if params.htf_rising else ""
+    label = f"{who}{params.htf_bar}: precio > EMA {params.htf_ema_period}{rising}"
+    count = 0 if frame is None else len(frame)
+    if frame is None or count < params.htf_warmup:
+        detail = f"{count} velas de {params.htf_bar}; hacen falta {params.htf_warmup}"
+        return Check(key, label, False, detail)
+    t = trend(frame, params.htf_ema_period, params.htf_rising)
+    last, prev = t.iloc[-1], t.iloc[-2]
+    slope = "sube" if last["ema"] > prev["ema"] else "baja"
+    detail = f"{last['close']:.6g} frente a {last['ema']:.6g} (EMA {slope})"
+    return Check(key, label, bool(last["ok"]), detail)
+
+
+def evaluate(
+    pair: str,
+    frame: pd.DataFrame,
+    params: BotParams,
+    volume_eur: float,
+    *,
+    htf: pd.DataFrame | None = None,
+    btc: pd.DataFrame | None = None,
+) -> Evaluation:
+    """Check the rules on the last row of ``frame`` (closed candles, oldest first).
+
+    ``htf`` and ``btc`` are closed candles of the higher timeframe (``params.htf_bar``) of
+    the pair and of BTC, used only when those rules are enabled.
+    """
     checks: list[Check] = []
     values: dict[str, float] = {"volume_eur": volume_eur}
     if frame.empty:
@@ -170,6 +207,11 @@ def evaluate(pair: str, frame: pd.DataFrame, params: BotParams, volume_eur: floa
             )
         )
 
+    if params.use_htf:
+        checks.append(trend_check("htf", "", htf, params))
+    if params.use_btc:
+        checks.append(trend_check("btc", "BTC ", btc, params))
+
     # Any NaN means an indicator had no value: never pass on missing data.
     checks = [
         c
@@ -205,11 +247,7 @@ async def scan(
 ) -> ScanResult:
     started = now or datetime.now(UTC)
     instruments = await okx.instruments("SPOT")
-    live = {
-        i.inst_id
-        for i in instruments
-        if i.inst_id.endswith(f"-{QUOTE}") and i.state == "live" and i.category in ("1", "")
-    }
+    live = {i.inst_id for i in instruments if tradable_pair(i.inst_id, i.state, i.category)}
     tickers = {t.inst_id: t for t in await okx.tickers("SPOT") if t.inst_id in live}
     # The volume rule is cheap to apply before downloading candles.
     candidates = [
@@ -220,15 +258,33 @@ async def scan(
 
     semaphore = asyncio.Semaphore(max(1, concurrency))
     errors: list[str] = []
+    btc: pd.DataFrame | None = None
+    if params.use_btc:  # one request for every pair
+        try:
+            btc = closed_frame(await okx.recent_candles(BTC_PAIR, params.htf_bar, CANDLES))
+        except Exception as exc:
+            errors.append(f"{BTC_PAIR} {params.htf_bar}: {exc}")
 
     async def one(ticker: Ticker) -> Evaluation | None:
+        htf: pd.DataFrame | None = None
         async with semaphore:
             try:
                 candles = await okx.recent_candles(ticker.inst_id, params.bar, CANDLES)
+                if params.use_htf:
+                    htf = closed_frame(
+                        await okx.recent_candles(ticker.inst_id, params.htf_bar, CANDLES)
+                    )
             except Exception as exc:
                 errors.append(f"{ticker.inst_id}: {exc}")
                 return None
-        return evaluate(ticker.inst_id, closed_frame(candles), params, ticker.volume_24h_quote)
+        return evaluate(
+            ticker.inst_id,
+            closed_frame(candles),
+            params,
+            ticker.volume_24h_quote,
+            htf=htf,
+            btc=btc,
+        )
 
     results = [e for e in await asyncio.gather(*(one(t) for t in candidates)) if e]
     evaluated = [e for e in results if not any(c.key == "data" for c in e.checks)]

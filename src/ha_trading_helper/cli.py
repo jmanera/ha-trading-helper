@@ -6,7 +6,7 @@ import asyncio
 import json
 import logging
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import pandas as pd
 import structlog
@@ -24,6 +24,9 @@ from ha_trading_helper.service import (
     scan,
     validation_path,
 )
+
+if TYPE_CHECKING:
+    from ha_trading_helper.bot.backtest import BacktestResult, Stats
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help=__doc__)
 
@@ -409,3 +412,125 @@ def bot_scan() -> None:
             typer.echo(f"! {err}", err=True)
 
     asyncio.run(run())
+
+
+TOP_PAIRS = 8
+
+
+def _parse_overrides(items: list[str]) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for item in items:
+        key, sep, value = item.partition("=")
+        if not sep or not key.strip():
+            raise typer.BadParameter(f"usa clave=valor, no {item!r}")
+        out[key.strip()] = value.strip()
+    return out
+
+
+def _pct(value: float, digits: int = 2) -> str:
+    return f"{value:+.{digits}f} %".replace(".", ",")
+
+
+def _stats_line(label: str, s: Stats, *, chained: bool = False) -> str:
+    """One line of results. ``chained`` adds the compounded result and drawdown, which
+    only make sense when the trades come one after another (not overlapping)."""
+    if not s.trades:
+        return f"{label:<24} sin operaciones"
+    pf = f"{s.profit_factor:.2f}".replace(".", ",") if s.profit_factor is not None else "—"
+    line = (
+        f"{label:<24} {s.trades:>4} op. · aciertos {s.win_rate:>4.0%} · media "
+        f"{_pct(s.avg_return_pct)} · factor beneficio {pf} · "
+        f"racha perdedora {s.max_losing_streak:>2} · {s.avg_bars_held:.0f} velas"
+    )
+    if chained:
+        drawdown = f"{s.max_drawdown_pct:.1f}".replace(".", ",")
+        line += f" · resultado {_pct(s.compounded_pct, 1)} · caída máx {drawdown} %"
+    return line
+
+
+@bot_app.command("backtest")
+def bot_backtest(
+    days: Annotated[float, typer.Option("--dias", help="Días de historia")] = 30,
+    pair: Annotated[
+        list[str] | None, typer.Option("--par", help="Par(es); por defecto, todos los EUR")
+    ] = None,
+    set_: Annotated[
+        list[str] | None,
+        typer.Option("--set", help="Cambia un parámetro, p. ej. --set use_rsi=false"),
+    ] = None,
+    fee: Annotated[float, typer.Option("--comision", help="Comisión por lado, %")] = 0.10,
+    slippage: Annotated[float, typer.Option("--deslizamiento", help="Por lado, %")] = 0.05,
+    list_trades: Annotated[bool, typer.Option("--operaciones", help="Lista cada una")] = False,
+    no_cache: Annotated[bool, typer.Option("--sin-cache", help="Descarga todo de nuevo")] = False,
+) -> None:
+    """Backtest of the saved rules (or changed with --set) on OKX history."""
+    from pydantic import ValidationError
+
+    from ha_trading_helper.bot.backtest import Costs, by_pair, by_regime, run_backtest, stats
+    from ha_trading_helper.bot.config import BotSettings
+    from ha_trading_helper.bot.params import QUOTE, BotParams, ParamsStore
+    from ha_trading_helper.data.store import CandleStore
+
+    settings = BotSettings()
+    setup_logging(settings.log_level)
+    saved = ParamsStore(settings.data_dir / "bot_params.json").load()
+    try:
+        params = BotParams.model_validate({**saved.model_dump(), **_parse_overrides(set_ or [])})
+    except ValidationError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    store = None if no_cache else CandleStore(settings.data_dir / "bot")
+
+    async def run() -> BacktestResult:
+        async with OkxClient(base_url=settings.okx_base_url) as okx:
+            return await run_backtest(
+                okx,
+                params,
+                days=days,
+                pairs=pair or None,
+                costs=Costs(fee, slippage),
+                store=store,
+                concurrency=settings.concurrency,
+                progress=lambda p: typer.echo(f"  velas {p} ...", err=True),
+            )
+
+    result = asyncio.run(run())
+    every, single = result.trades, result.single_slot
+
+    def g(value: float) -> str:
+        return f"{value:g}".replace(".", ",")
+
+    typer.echo(
+        f"\nBacktest velas de {result.bar} · {result.start:%Y-%m-%d} → {result.end:%Y-%m-%d} · "
+        f"{len(result.pairs)} pares · TP +{g(params.take_profit_pct)} % / "
+        f"SL −{g(params.stop_loss_pct)} % · comisión {g(fee)} % + deslizamiento "
+        f"{g(slippage)} % por lado"
+    )
+    median = result.market_median_pct
+    if median is not None:
+        btc = result.market.get(f"BTC-{QUOTE}")
+        btc_text = f" · BTC {_pct(btc, 1)}" if btc is not None else ""
+        typer.echo(f"Mercado en el periodo: mediana de los pares {_pct(median, 1)}{btc_text}")
+    typer.echo(_stats_line("Todas las señales", stats(every)))
+    typer.echo(_stats_line("Una posición a la vez", stats(single), chained=True))
+    typer.echo(f"Sin cerrar al final: {result.open_at_end}")
+    typer.echo("\nPor régimen (ADX 14 en la vela de la señal; lateral < 20, tendencia ≥ 25):")
+    for name, s in by_regime(every).items():
+        typer.echo("  " + _stats_line(name, s))
+    ranked = sorted(by_pair(every).items(), key=lambda kv: kv[1].avg_return_pct, reverse=True)
+    shown = ranked if len(ranked) <= 2 * TOP_PAIRS else ranked[:TOP_PAIRS]
+    typer.echo("\nPor par (todas las señales, de mejor a peor):")
+    for name, s in shown:
+        typer.echo("  " + _stats_line(name, s))
+    if len(ranked) > 2 * TOP_PAIRS:
+        typer.echo(f"  … {len(ranked) - 2 * TOP_PAIRS} pares más …")
+        for name, s in ranked[-TOP_PAIRS:]:
+            typer.echo("  " + _stats_line(name, s))
+    if list_trades:
+        typer.echo("\nOperaciones:")
+        for t in every:
+            typer.echo(
+                f"  {t.pair:<12} {t.entry_time:%Y-%m-%d %H:%M} → {t.exit_time:%Y-%m-%d %H:%M} "
+                f"{t.reason} {_pct(t.return_pct)} ADX {t.adx:.0f} ({t.regime})"
+            )
+    for err in result.errors:
+        typer.echo(f"! {err}", err=True)

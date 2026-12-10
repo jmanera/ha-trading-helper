@@ -115,3 +115,30 @@ def stochastic(
     k = raw.rolling(smooth_k, min_periods=smooth_k).mean()
     d = k.rolling(d_period, min_periods=d_period).mean()
     return pd.DataFrame({"k": k, "d": d}, index=close.index)
+
+
+def adx(high: pd.Series, low: pd.Series, close: pd.Series, period: int = 14) -> pd.DataFrame:
+    """Wilder's directional movement: ``adx`` (trend strength, 0-100), ``plus_di``, ``minus_di``.
+
+    Below ~20 the market moves sideways; above ~25 it trends (up when +DI > -DI).
+    """
+    if period < 1:
+        raise ValueError("period must be >= 1")
+    up = high.astype(float).diff()
+    down = -low.astype(float).diff()
+    plus_dm = up.where((up > down) & (up > 0), 0.0).where(up.notna())
+    minus_dm = down.where((down > up) & (down > 0), 0.0).where(down.notna())
+    tr = true_range(high, low, close)
+    tr.iloc[0] = float("nan")
+    smooth_tr = wilder(tr, period)
+    # No range at all (flat prices): no direction either, so both DI are 0.
+    flat = smooth_tr == 0
+    plus_di = (100 * wilder(plus_dm, period) / smooth_tr.where(~flat)).where(~flat, 0.0)
+    minus_di = (100 * wilder(minus_dm, period) / smooth_tr.where(~flat)).where(~flat, 0.0)
+    plus_di, minus_di = plus_di.where(smooth_tr.notna()), minus_di.where(smooth_tr.notna())
+    total = plus_di + minus_di
+    dx = (100 * (plus_di - minus_di).abs() / total.where(total > 0)).where(total != 0, 0.0)
+    dx = dx.where(total.notna())
+    return pd.DataFrame(
+        {"adx": wilder(dx, period), "plus_di": plus_di, "minus_di": minus_di}, index=close.index
+    )

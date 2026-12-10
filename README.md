@@ -76,6 +76,12 @@ si confirmas el importe, compra a mercado y pone en OKX el **take profit y el st
 una orden OCO. Todos los parámetros se cambian desde el panel. Demo trading por defecto
 ([cómo funciona](trading_bot/DOCS.md)).
 
+Para saber si las reglas funcionan, `uv run ha-trading-helper bot backtest --dias 30` las pasa
+por el historial de OKX con las mismas reglas, TP y SL, comisión y deslizamiento. El informe
+separa cada señal según el mercado del momento (ADX 14: lateral, dudoso o en tendencia) y
+calcula qué habría pasado con una sola posición a la vez. Con `--set clave=valor` se prueba una
+variante sin tocar los parámetros guardados, p. ej. `--set use_stoch=false --set bar=1H`.
+
 ### ⌚ Y en la muñeca
 
 La esfera **Bitácora OKX** para Wear OS (probada en un Galaxy Watch 5) muestra el valor de la

@@ -23,7 +23,7 @@ from ha_trading_helper.bot.executor import (
     TradeLog,
     check_request,
 )
-from ha_trading_helper.bot.params import BotParams, ParamsStore
+from ha_trading_helper.bot.params import BotParams, ParamsStore, tradable_pair
 from ha_trading_helper.bot.scanner import evaluate, scan
 from ha_trading_helper.bot.service import BotService, next_close
 from ha_trading_helper.bot.web import create_app, num, params_from_form, price
@@ -141,7 +141,7 @@ class FakeMarket:
     async def instruments(self, inst_type: str = "SPOT") -> list[Instrument]:
         return [
             Instrument(inst_id=i, category="1", state="live")
-            for i in ("SOL-EUR", "DOGE-EUR", "THIN-EUR", "BAD-EUR", "SOL-USDC")
+            for i in ("SOL-EUR", "DOGE-EUR", "THIN-EUR", "BAD-EUR", "SOL-USDC", "USDT-EUR")
         ] + [Instrument(inst_id="OLD-EUR", category="1", state="suspend")]
 
     async def tickers(self, inst_type: str = "SPOT") -> list[Ticker]:
@@ -154,6 +154,7 @@ class FakeMarket:
             t("THIN-EUR", 1.0, 900),  # below the volume filter: no candles requested
             t("BAD-EUR", 2.0, 20_000),
             t("SOL-USDC", 170.0, 9e9),
+            t("USDT-EUR", 0.86, 9e9),  # stablecoin: never scanned
             t("OLD-EUR", 1.0, 9e9),
         ]
 
@@ -773,3 +774,68 @@ def test_okx_chart_links(tmp_path: Path) -> None:
     client.post("/analizar")
     assert 'href="https://www.okx.com/trade-spot/sol-eur" target="_blank"' in client.get("/").text
     assert "https://www.okx.com/trade-spot/doge-eur" in client.get("/operaciones").text
+
+
+# --- higher timeframe ------------------------------------------------------------------
+
+
+def test_higher_timeframe_checks_pair_and_btc() -> None:
+    params = BotParams(use_htf=True, use_btc=True)
+    up = frame(rising_closes())
+    down = frame([200 * 0.995**i for i in range(120)])
+    e = evaluate("SOL-EUR", up, params, 50_000, htf=up, btc=up)
+    assert e.passed and {"htf", "btc"} <= {c.key for c in e.checks}
+    htf = next(c for c in e.checks if c.key == "htf")
+    assert htf.label == "4H: precio > EMA 50 y subiendo" and "EMA sube" in htf.detail
+    failed = evaluate("SOL-EUR", up, params, 50_000, htf=up, btc=down)
+    assert [c.key for c in failed.failed] == ["btc"]
+    assert "EMA baja" in failed.failed[0].detail and failed.failed[0].label.startswith("BTC 4H")
+    missing = evaluate("SOL-EUR", up, params, 50_000, htf=up.iloc[:20], btc=None)
+    assert {c.key for c in missing.failed} == {"htf", "btc"}
+    assert "20 velas de 4H; hacen falta 51" in missing.failed[0].detail
+    # Without the slope only the close counts.
+    flat = BotParams(use_htf=True, htf_rising=False)
+    assert (
+        "subiendo"
+        not in next(
+            c for c in evaluate("X", up, flat, 50_000, htf=up).checks if c.key == "htf"
+        ).label
+    )
+
+
+def test_higher_timeframe_must_be_longer_than_the_bar() -> None:
+    with pytest.raises(ValueError, match="temporalidad superior"):
+        BotParams(bar="1H", htf_bar="1H")
+    assert BotParams(bar="1H", htf_bar="4H").htf_warmup == 51
+
+
+async def test_scan_downloads_higher_candles_only_when_needed() -> None:
+    market = FakeMarket()
+    result = await scan(market, BotParams(use_htf=True, use_btc=True), concurrency=2)
+    assert ("BTC-EUR", "4H") in market.requested and ("SOL-EUR", "4H") in market.requested
+    assert [s.pair for s in result.suggestions] == ["SOL-EUR"]
+
+    class NoBtc(FakeMarket):
+        async def recent_candles(
+            self, inst_id: str, bar: str = "4H", limit: int = 300
+        ) -> list[Candle]:
+            if inst_id == "BTC-EUR":
+                raise OkxError("down")
+            return await super().recent_candles(inst_id, bar, limit)
+
+    broken = await scan(NoBtc(), BotParams(use_btc=True), concurrency=2)
+    assert "BTC-EUR 4H: down" in broken.errors and not broken.suggestions
+    assert any(f.key == "btc" for e in broken.near for f in e.failed)
+
+
+def test_params_form_reads_the_higher_timeframe() -> None:
+    p = params_from_form({"use_btc": "on", "htf_bar": "1D", "htf_ema_period": "20"})
+    assert p.use_btc and not p.use_htf and not p.htf_rising
+    assert p.htf_bar == "1D" and p.htf_ema_period == 20
+
+
+def test_stablecoins_and_other_quotes_are_not_tradable() -> None:
+    assert tradable_pair("SOL-EUR")
+    assert not tradable_pair("USDT-EUR") and not tradable_pair("EURC-EUR")
+    assert not tradable_pair("SOL-USDC") and not tradable_pair("SOL-EUR", "suspend")
+    assert not tradable_pair("SOL-EUR", category="2")

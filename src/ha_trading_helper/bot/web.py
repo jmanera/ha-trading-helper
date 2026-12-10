@@ -37,6 +37,9 @@ FLAGS = (
     "use_stoch",
     "stoch_k_above_d",
     "use_macd",
+    "use_htf",
+    "use_btc",
+    "htf_rising",
     "use_volume",
 )
 

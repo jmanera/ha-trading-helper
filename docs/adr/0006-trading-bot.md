@@ -45,3 +45,15 @@ usuario está de acuerdo, abra la posición con un importe dado y TP/SL por defe
 - El bot no limita cuántas posiciones abres. Con el 100 % por defecto, una compra usa todo el
   saldo en EUR.
 - Siguiente paso natural: un backtest de estas reglas con el motor de `backtest/`.
+
+## Actualización: backtest y temporalidad superior (2026-12-10)
+
+- `ha-trading-helper bot backtest` evalúa las mismas reglas vectorizadas sobre el historial
+  de OKX (señal al cierre, compra en la apertura siguiente, SL antes que TP dentro de la vela,
+  comisión y deslizamiento por lado) y separa los resultados por régimen de ADX 14.
+- Con un año de velas de 15m (57 pares) las reglas tienen expectativa negativa en todas las
+  variantes. Un TP/SL simétrico de 2 % da un 49 % de aciertos, es decir, sin ventaja. Los
+  filtros de temporalidad superior (par y BTC sobre su EMA en 4H o 1D, construidos solo con
+  velas ya cerradas) reducen las pérdidas operando menos; no se activan por defecto.
+- Las stablecoins se excluyen del universo: frente al EUR no alcanzan el TP y bloquean el
+  saldo.

@@ -21,6 +21,14 @@
   {{ n('ema_period', 'Periodo EMA', min=2, max=250) }}
 </div></fieldset>
 
+<fieldset><legend>Temporalidad superior (evita comprar rebotes dentro de una caída)</legend><div class="grid">
+  {{ c('use_htf', 'El par por encima de su EMA') }}
+  {{ c('use_btc', 'BTC por encima de su EMA') }}
+  <label>Velas<select name="htf_bar">{% for b in ['1H', '4H', '1D'] %}<option value="{{ b }}" {% if p.htf_bar == b %}selected{% endif %}>{{ b }}</option>{% endfor %}</select></label>
+  {{ n('htf_ema_period', 'Periodo EMA', min=2, max=200) }}
+  {{ c('htf_rising', 'EMA subiendo') }}
+</div></fieldset>
+
 <fieldset><legend>RSI</legend><div class="grid">
   {{ c('use_rsi', 'Usar RSI') }}
   {{ n('rsi_period', 'Periodo', min=2, max=100) }}

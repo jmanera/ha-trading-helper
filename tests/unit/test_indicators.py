@@ -163,3 +163,23 @@ def test_stochastic_rejects_bad_period() -> None:
     s = pd.Series([1.0, 2.0])
     with pytest.raises(ValueError):
         ind.stochastic(s, s, s, 0)
+
+
+def test_adx_trend_and_range() -> None:
+    n = 80
+    up = pd.Series([100.0 + i for i in range(n)])
+    trend = ind.adx(up + 0.5, up - 0.5, up, 14)
+    assert math.isnan(trend["adx"].iloc[20])
+    assert trend["adx"].iloc[-1] > 90
+    assert trend["plus_di"].iloc[-1] > trend["minus_di"].iloc[-1]
+    zig = pd.Series([100.0 + (1 if i % 2 else -1) for i in range(n)])
+    side = ind.adx(zig + 0.5, zig - 0.5, zig, 14)
+    assert side["adx"].iloc[-1] < 20
+    flat = pd.Series([5.0] * 40)
+    assert ind.adx(flat, flat, flat, 5)["adx"].iloc[-1] == 0.0
+
+
+def test_adx_rejects_bad_period() -> None:
+    s = pd.Series([1.0, 2.0])
+    with pytest.raises(ValueError):
+        ind.adx(s, s, s, 0)
