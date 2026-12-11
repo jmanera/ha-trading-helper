@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% macro n(name, label, step='1', min=None, max=None) -%}
+<label>{{ label }}<input type="number" name="{{ name }}" value="{{ p[name] }}" step="{{ step }}"{% if min is not none %} min="{{ min }}"{% endif %}{% if max is not none %} max="{{ max }}"{% endif %} required></label>
+{%- endmacro %}
+{% macro c(name, label) -%}
+<label class="check"><input type="checkbox" name="{{ name }}" {% if p[name] %}checked{% endif %}> {{ label }}</label>
+{%- endmacro %}
+{% block content %}
+<h1>Parámetros</h1>
+<p class="lead">Se aplican en el siguiente análisis. Un par se sugiere solo si cumple todas las reglas activadas.</p>
+{% if saved %}<div class="good">Parámetros guardados.</div>{% endif %}
+{% for e in errors %}<div class="warn">{{ e }}</div>{% endfor %}
+<form method="post" action="{{ base }}/parametros">
+<fieldset><legend>Temporalidad</legend><div class="grid">
+  <label>Velas<select name="bar">{% for b in ['15m', '30m', '1H'] %}<option value="{{ b }}" {% if p.bar == b %}selected{% endif %}>{{ b }}</option>{% endfor %}</select></label>
+  <label>Moneda<input value="{{ quote }}" disabled></label>
+</div></fieldset>
+
+<fieldset><legend>Tendencia</legend><div class="grid">
+  {{ c('use_ema', 'Precio por encima de la EMA') }}
+  {{ n('ema_period', 'Periodo EMA', min=2, max=250) }}
+</div></fieldset>
+
+<fieldset><legend>Temporalidad superior (evita comprar rebotes dentro de una caída)</legend><div class="grid">
+  {{ c('use_htf', 'El par por encima de su EMA') }}
+  {{ c('use_btc', 'BTC por encima de su EMA') }}
+  <label>Velas<select name="htf_bar">{% for b in ['1H', '4H', '1D'] %}<option value="{{ b }}" {% if p.htf_bar == b %}selected{% endif %}>{{ b }}</option>{% endfor %}</select></label>
+  {{ n('htf_ema_period', 'Periodo EMA', min=2, max=200) }}
+  {{ c('htf_rising', 'EMA subiendo') }}
+</div></fieldset>
+
+<fieldset><legend>RSI</legend><div class="grid">
+  {{ c('use_rsi', 'Usar RSI') }}
+  {{ n('rsi_period', 'Periodo', min=2, max=100) }}
+  {{ n('rsi_min', 'Mínimo', step='0.1', min=0, max=100) }}
+  {{ c('rsi_rising', 'Subiendo frente a la vela anterior') }}
+</div></fieldset>
+
+<fieldset><legend>Estocástico</legend><div class="grid">
+  {{ c('use_stoch', 'Usar estocástico') }}
+  {{ n('stoch_k', 'Longitud %K', min=1, max=100) }}
+  {{ n('stoch_smooth_k', 'Suavizado %K', min=1, max=20) }}
+  {{ n('stoch_d', 'Suavizado %D', min=1, max=20) }}
+  {{ n('stoch_min', '%K por encima de', step='0.1', min=0, max=100) }}
+  {{ c('stoch_k_above_d', '%K por encima de %D') }}
+</div></fieldset>
+
+<fieldset><legend>MACD (línea por encima de la señal)</legend><div class="grid">
+  {{ c('use_macd', 'Usar MACD') }}
+  {{ n('macd_fast', 'EMA rápida', min=1, max=100) }}
+  {{ n('macd_slow', 'EMA lenta', min=2, max=200) }}
+  {{ n('macd_signal', 'Señal', min=1, max=50) }}
+</div></fieldset>
+
+<fieldset><legend>Volumen</legend><div class="grid">
+  {{ c('use_volume', 'Filtrar por volumen') }}
+  {{ n('min_volume_eur', 'Volumen 24 h mínimo (€)', step='any', min=0) }}
+</div></fieldset>
+
+<fieldset><legend>Salida y órdenes</legend><div class="grid">
+  {{ n('take_profit_pct', 'Take profit (+%)', step='0.1', min=0.1, max=100) }}
+  {{ n('stop_loss_pct', 'Stop loss (−%)', step='0.1', min=0.1, max=99) }}
+  {{ n('max_positions', 'Máximo de posiciones (importe = cuenta / N; 0 = no usar)', min=0, max=50) }}
+  {{ n('amount_pct', 'Importe: % del disponible en EUR (si el máximo es 0)', step='0.1', min=0.1, max=100) }}
+  {{ n('max_amount', 'Importe máximo por orden (€, 0 = sin límite)', step='0.01', min=0) }}
+  {{ n('max_drift_pct', 'Desvío máximo del precio (%)', step='0.1', min=0.1, max=20) }}
+</div></fieldset>
+
+<fieldset><legend>Operaciones</legend><div class="grid">
+  {{ n('min_position_eur', 'Ocultar posiciones de menos de (€)', step='0.01', min=0) }}
+</div></fieldset>
+<div class="inline" style="display:flex;gap:8px">
+  <button type="submit">Guardar</button>
+</div>
+</form>
+<form method="post" action="{{ base }}/parametros/restablecer" style="margin-top:10px">
+  <button type="submit" class="ghost">Restablecer valores por defecto</button>
+</form>
+{% endblock %}

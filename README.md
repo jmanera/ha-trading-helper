@@ -82,6 +82,21 @@ neutral o bajista que explica de dónde sale. Funciona sin claves; la de CoinMar
 ([cómo obtenerlas y cómo calcula](crypto_sentiment/DOCS.md)).
 Es **orientativo**: describe el ánimo del mercado, no es una recomendación de inversión.
 
+### 🤖 Trading Bot
+
+Analiza **todos los pares spot en EUR de OKX** al cerrar cada vela de 15m, 30m o 1H con reglas
+fijas (precio sobre la EMA 100, RSI, estocástico, MACD y volumen), **sugiere una entrada** y,
+si confirmas el importe, compra a mercado y pone en OKX el **take profit y el stop loss** en
+una orden OCO. Todos los parámetros se cambian desde el panel. Demo trading por defecto
+([cómo funciona](trading_bot/DOCS.md)).
+
+Para saber si las reglas funcionan, `uv run ha-trading-helper bot backtest --dias 30` las pasa
+por el historial de OKX con las mismas reglas, TP y SL, comisión y deslizamiento. El informe
+separa cada señal según el mercado del momento (ADX 14: lateral, dudoso o en tendencia) y
+calcula qué habría pasado con una sola posición a la vez. Con `--set clave=valor` se prueba una
+variante sin tocar los parámetros guardados, p. ej. `--set use_stoch=false --set bar=1H`. Con
+`--posiciones N` (repetible) simula la cuenta repartida en N posiciones, 1/N en cada compra.
+
 ### ⌚ Y en la muñeca
 
 La esfera **Bitácora OKX** para Wear OS (probada en un Galaxy Watch 5) muestra el valor de la

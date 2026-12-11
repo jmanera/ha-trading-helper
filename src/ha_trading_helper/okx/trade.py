@@ -54,9 +54,73 @@ class OrderFill(BaseModel):
         )
 
 
+class Holding(BaseModel):
+    """One currency of the trading account (``/api/v5/account/balance`` details)."""
+
+    ccy: str
+    equity: float  # everything held, frozen in orders included
+    available: float
+    frozen: float
+    equity_usd: float
+    pnl_usd: float | None = None  # spotUpl: unrealised P&L that OKX computes, in USD
+    pnl_ratio: float | None = None  # spotUplRatio, e.g. 0.05 = +5 %
+    avg_cost_usd: float | None = None  # openAvgPx: OKX's average cost price, in USD
+
+    @classmethod
+    def from_api(cls, item: dict[str, str]) -> Holding:
+        def num(key: str) -> float | None:
+            value = item.get(key)
+            return float(value) if value not in (None, "") else None
+
+        return cls(
+            ccy=item["ccy"],
+            equity=num("eq") or 0.0,
+            available=num("availBal") or 0.0,
+            frozen=num("frozenBal") or 0.0,
+            equity_usd=num("eqUsd") or 0.0,
+            pnl_usd=num("spotUpl"),
+            pnl_ratio=num("spotUplRatio"),
+            avg_cost_usd=num("openAvgPx"),
+        )
+
+
+class AlgoOrder(BaseModel):
+    """A pending TP/SL (``oco``) or stop (``conditional``) order."""
+
+    algo_id: str
+    inst_id: str
+    ord_type: str
+    size: float
+    take_profit: float | None
+    stop_loss: float | None
+
+    @classmethod
+    def from_api(cls, item: dict[str, str]) -> AlgoOrder:
+        def num(key: str) -> float | None:
+            value = item.get(key)
+            return float(value) if value not in (None, "") else None
+
+        return cls(
+            algo_id=item["algoId"],
+            inst_id=item.get("instId", ""),
+            ord_type=item.get("ordType", ""),
+            size=num("sz") or 0.0,
+            take_profit=num("tpTriggerPx"),
+            stop_loss=num("slTriggerPx"),
+        )
+
+
 class LotRules(BaseModel):
     lot_size: Decimal
     min_size: Decimal
+    tick_size: Decimal | None = None  # price increment
+
+    def price(self, value: float) -> str:
+        """``value`` rounded to the tick size, as OKX expects it in a price field."""
+        if self.tick_size is None:
+            return f"{value:.10g}"
+        ticks = (Decimal(str(value)) / self.tick_size).to_integral_value()
+        return str((ticks * self.tick_size).quantize(self.tick_size))
 
     def floor(self, qty: float) -> Decimal:
         """Largest multiple of the lot size not above ``qty``."""
@@ -148,7 +212,12 @@ class OkxTradeClient:
         )
         if not items:
             raise OkxError(f"{inst_id} no existe en OKX spot")
-        return LotRules(lot_size=Decimal(items[0]["lotSz"]), min_size=Decimal(items[0]["minSz"]))
+        item = items[0]
+        return LotRules(
+            lot_size=Decimal(item["lotSz"]),
+            min_size=Decimal(item["minSz"]),
+            tick_size=Decimal(item["tickSz"]) if item.get("tickSz") else None,
+        )
 
     async def market_order(self, inst_id: str, side: str, size: str, *, quote: bool) -> str:
         """Place a spot market order; ``quote`` sizes it in the quote currency."""
@@ -184,10 +253,50 @@ class OkxTradeClient:
         items = await self._request("POST", "/api/v5/trade/order-algo", body=body)
         return str(items[0]["algoId"])
 
+    async def oco(self, inst_id: str, size: str, take_profit: str, stop_loss: str) -> str:
+        """Sell ``size`` at market when the price reaches ``take_profit`` or ``stop_loss``.
+
+        One OCO algo order on OKX: whichever triggers first cancels the other, and it keeps
+        protecting the position while this app is down.
+        """
+        body = {
+            "instId": inst_id,
+            "tdMode": "cash",
+            "side": "sell",
+            "ordType": "oco",
+            "sz": size,
+            "tpTriggerPx": take_profit,
+            "tpOrdPx": "-1",
+            "slTriggerPx": stop_loss,
+            "slOrdPx": "-1",
+            "algoClOrdId": client_order_id(),
+        }
+        items = await self._request("POST", "/api/v5/trade/order-algo", body=body)
+        return str(items[0]["algoId"])
+
+    async def algo_state(self, algo_id: str) -> str:
+        """live, pause, partially_effective, effective, canceled or order_failed."""
+        items = await self._request("GET", "/api/v5/trade/order-algo", params={"algoId": algo_id})
+        return str(items[0].get("state", "")) if items else ""
+
     async def cancel_stop(self, inst_id: str, algo_id: str) -> None:
         await self._request(
             "POST", "/api/v5/trade/cancel-algos", body=[{"algoId": algo_id, "instId": inst_id}]
         )
+
+    async def holdings(self) -> list[Holding]:
+        items = await self._request("GET", "/api/v5/account/balance")
+        details = items[0].get("details", []) if items else []
+        return [Holding.from_api(d) for d in details]
+
+    async def pending_algos(self) -> list[AlgoOrder]:
+        """Live spot OCO and stop orders (first page: up to 100)."""
+        items = await self._request(
+            "GET",
+            "/api/v5/trade/orders-algo-pending",
+            params={"ordType": "conditional,oco", "instType": "SPOT"},
+        )
+        return [AlgoOrder.from_api(i) for i in items]
 
     async def available(self, ccy: str) -> float:
         items = await self._request("GET", "/api/v5/account/balance", params={"ccy": ccy})

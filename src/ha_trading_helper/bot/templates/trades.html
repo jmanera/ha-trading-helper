@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% macro eur(v) %}{% if v is none %}<span class="muted">—</span>{% else %}<span class="{{ 'pos' if v >= 0 else 'neg' }}">{{ '+' if v >= 0 }}{{ v|num(2) }} €</span>{% endif %}{% endmacro %}
+{% macro pct(v) %}{% if v is none %}<span class="muted">—</span>{% else %}<span class="{{ 'pos' if v >= 0 else 'neg' }}">{{ '+' if v >= 0 }}{{ v|num(2) }} %</span>{% endif %}{% endmacro %}
+{% block content %}
+<h1>Operaciones</h1>
+<div id="live">
+<p class="muted small">Actualizado a las {{ now|when('%H:%M:%S') }} · se refresca solo cada {{ refresh }} s</p>
+{% if not can_trade %}
+<div class="warn">Sin claves de OKX en las opciones de la app: no puedo leer tus posiciones.</div>
+{% elif problem %}
+<div class="warn">No he podido leer tu cuenta de OKX: {{ problem }}</div>
+{% elif book %}
+<div class="cards">
+  <div class="card"><div class="k">Disponible en EUR</div><div class="v">{{ book.eur_available|num(2) }} €</div>
+    {% if book.eur_total > book.eur_available %}<div class="s">{{ (book.eur_total - book.eur_available)|num(2) }} € en órdenes</div>{% endif %}</div>
+  <div class="card"><div class="k">Posiciones abiertas</div><div class="v">{{ book.positions|length }}</div>
+    {% if book.hidden %}<div class="s">{{ book.hidden }} ocultas por valer menos de {{ p.min_position_eur|num(2) }} €</div>{% endif %}</div>
+  <div class="card"><div class="k">Valor en posiciones</div><div class="v">{{ book.value_eur|num(2) }} €</div><div class="s">monedas con par en EUR</div></div>
+  <div class="card"><div class="k">Resultado abierto</div><div class="v">{{ eur(book.pnl_eur) }}</div><div class="s">sin realizar, de las posiciones mostradas</div></div>
+</div>
+
+<h2>Posiciones abiertas</h2>
+{% if book.positions %}
+<div class="panel scroll"><table class="nowrap">
+<thead><tr><th>Moneda</th><th>Origen</th><th>Cantidad</th><th>Precio (€)</th><th>Valor</th><th>Resultado (€)</th><th>Resultado (%)</th><th class="wide">Coste medio (€)</th><th class="wide">Entrada bot</th><th class="l">TP / SL en OKX</th></tr></thead>
+<tbody>
+{% for pos in book.positions %}
+<tr>
+  <td><b>{% if pos.price_eur %}<a href="{{ pos.pair|okx_url }}" target="_blank" rel="noopener" title="Abrir el gráfico en OKX">{{ pos.ccy }} ↗</a>{% else %}{{ pos.ccy }}{% endif %}</b>{% if pos.available < pos.quantity %}<div class="muted small">{{ pos.available|price }} libres</div>{% endif %}</td>
+  <td>{% if pos.by_bot %}<span class="chip pos">Bot</span>{% else %}<span class="chip">Externa</span>{% endif %}</td>
+  <td>{{ pos.quantity|price }}</td>
+  <td>{{ pos.price_eur|price }}</td>
+  <td>{% if pos.value_eur is not none %}{{ pos.value_eur|num(2) }} €{% else %}{{ pos.value_usd|num(2) }} ${% endif %}</td>
+  <td>{{ eur(pos.pnl_eur) }}</td>
+  <td>{{ pct(pos.pnl_pct) }}</td>
+  <td class="wide">{{ pos.avg_cost_eur|price }}</td>
+  <td class="wide">{% if pos.trade %}{{ pos.trade.entry|price }}{% else %}<span class="muted">—</span>{% endif %}</td>
+  <td class="l">{% for a in pos.protections %}<div>{% if a.take_profit %}<span class="pos">TP {{ a.take_profit|price }}</span>{% endif %}{% if a.take_profit and a.stop_loss %} · {% endif %}{% if a.stop_loss %}<span class="neg">SL {{ a.stop_loss|price }}</span>{% endif %} <span class="muted small">{{ a.inst_id }}</span></div>{% else %}<span class="neg small">Sin protección</span>{% endfor %}</td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+<p class="muted small">Resultado y coste medio son los de OKX (resultado no realizado frente a su coste medio, en USD) pasados a euros{% if book.eur_per_usd %} a {{ book.eur_per_usd|price }} €/USD{% endif %}. Si OKX no da la cifra, se calcula desde la compra del bot.</p>
+{% else %}<div class="panel muted">No tienes posiciones abiertas en OKX.</div>{% endif %}
+{% endif %}
+</div>
+
+<h2>Compras del bot</h2>
+<form class="inline" method="post" action="{{ base }}/operaciones/actualizar">
+  <button type="submit" {% if not can_trade %}disabled{% endif %}>Actualizar estado desde OKX</button>
+  <span class="muted small">Estado de la OCO: <b>live</b> protegiendo, <b>effective</b> saltó el TP o el SL, <b>canceled</b> cancelada.</span>
+</form>
+{% if trades %}
+<div class="panel scroll"><table>
+<thead><tr><th>Fecha</th><th>Par</th><th>Cuenta</th><th>Importe</th><th>Cantidad</th><th>Entrada</th><th>TP</th><th>SL</th><th class="l">Estado OCO</th></tr></thead>
+<tbody>
+{% for t in trades %}
+<tr>
+  <td>{{ t.opened|when }}</td><td><b><a href="{{ t.pair|okx_url }}" target="_blank" rel="noopener" title="Abrir el gráfico en OKX">{{ t.pair }} ↗</a></b></td>
+  <td>{% if t.demo %}<span class="badge demo">DEMO</span>{% else %}<span class="badge real">REAL</span>{% endif %}</td>
+  <td>{{ t.amount|num(2) }} €</td><td>{{ t.quantity|price }}</td><td>{{ t.entry|price }}</td>
+  <td class="pos">{{ t.take_profit|price }}</td><td class="neg">{{ t.stop_loss|price }}</td>
+  <td class="l">{{ t.algo_state or '—' }}{% if t.warning %}<div class="neg small">{{ t.warning }}</div>{% endif %}</td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+{% else %}<div class="panel muted" style="margin-top:12px">Todavía no has abierto ninguna posición desde el bot.</div>{% endif %}
+<script>
+// Refresh the account part every minute without reloading the page.
+setInterval(async () => {
+  if (document.hidden) return;
+  try {
+    const res = await fetch(window.location.href, { cache: "no-store" });
+    if (!res.ok) return;
+    const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+    const fresh = doc.getElementById("live");
+    if (fresh) document.getElementById("live").replaceWith(fresh);
+  } catch (e) { /* keep the last figures */ }
+}, {{ refresh * 1000 }});
+</script>
+{% endblock %}

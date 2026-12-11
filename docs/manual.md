@@ -248,7 +248,7 @@ src/ha_trading_helper/
   sentiment/    Sentimiento Cripto: miedo y codicia, noticias, eventos, Fed, macro, funding
   journal/      bitácora OKX: cliente de solo lectura, base de datos, FIFO, rendimiento, web
   service.py    ciclo de análisis      scheduler.py  modo servicio      cli.py
-trading_helper/  intraday_monitor/  okx_journal/  crypto_fundamentals/  crypto_sentiment/   apps de Home Assistant (config.yaml, Dockerfile, traducciones)
+trading_helper/  intraday_monitor/  okx_journal/  crypto_fundamentals/  crypto_sentiment/  trading_bot/   apps de Home Assistant (config.yaml, Dockerfile, traducciones)
 wear/            apps de Wear OS, un módulo de Gradle cada una (okx-journal-face/: la esfera)
 ```
 

@@ -90,8 +90,40 @@ def bollinger(close: pd.Series, period: int = 20, width: float = 2.0) -> pd.Data
     return pd.DataFrame({"mid": mid, "lower": mid - width * std, "upper": mid + width * std})
 
 
+def stochastic(
+    high: pd.Series,
+    low: pd.Series,
+    close: pd.Series,
+    k_period: int = 14,
+    smooth_k: int = 1,
+    d_period: int = 3,
+) -> pd.DataFrame:
+    """Stochastic oscillator %K and %D (0-100), as charting platforms define it.
+
+    Raw %K places the close inside the high-low range of the last ``k_period`` bars;
+    %K is its SMA over ``smooth_k`` bars (1 = no smoothing) and %D the SMA of %K over
+    ``d_period`` bars. A flat range (high == low) gives 50.
+    """
+    if min(k_period, smooth_k, d_period) < 1:
+        raise ValueError("periods must be >= 1")
+    highest = high.astype(float).rolling(k_period, min_periods=k_period).max()
+    lowest = low.astype(float).rolling(k_period, min_periods=k_period).min()
+    span = highest - lowest
+    raw = (100 * (close.astype(float) - lowest) / span.where(span > 0)).where(
+        ~((span == 0) & highest.notna()), 50.0
+    )
+    k = raw.rolling(smooth_k, min_periods=smooth_k).mean()
+    d = k.rolling(d_period, min_periods=d_period).mean()
+    return pd.DataFrame({"k": k, "d": d}, index=close.index)
+
+
 def adx(high: pd.Series, low: pd.Series, close: pd.Series, period: int = 14) -> pd.DataFrame:
-    """Wilder's ADX with its directional lines +DI and -DI (0-100)."""
+    """Wilder's ADX with its directional lines +DI and -DI (0-100).
+
+    Below ~20 the market moves sideways; above ~25 it trends (up when +DI > -DI).
+    """
+    if period < 1:
+        raise ValueError("period must be >= 1")
     up = high.astype(float).diff()
     down = -low.astype(float).diff()
     plus_dm = up.where((up > down) & (up > 0), 0.0)

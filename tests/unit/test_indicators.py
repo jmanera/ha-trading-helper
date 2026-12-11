@@ -191,3 +191,43 @@ def test_adx_direction_and_flat_market() -> None:
     still = pd.Series([100.0] * 60)
     g = ind.adx(still + 1, still - 1, still)  # range but no direction
     assert g["adx"].iloc[-1] == 0
+
+
+def test_stochastic_k_d_and_flat_range() -> None:
+    high = pd.Series([10.0, 11, 12, 13, 14, 15])
+    low = pd.Series([9.0, 9, 10, 11, 12, 13])
+    close = pd.Series([9.5, 10.5, 11.5, 12.5, 13.5, 14.0])
+    st = ind.stochastic(high, low, close, k_period=3, smooth_k=1, d_period=2)
+    # bar 2: range 9..12, close 11.5 -> 83.33; bar 3: 10..13, 12.5 -> 83.33
+    assert math.isnan(st["k"].iloc[1])
+    assert st["k"].iloc[2] == pytest.approx(250 / 3)
+    assert st["k"].iloc[5] == pytest.approx(100 * (14 - 11) / (15 - 11))
+    assert st["d"].iloc[5] == pytest.approx((st["k"].iloc[4] + st["k"].iloc[5]) / 2)
+    smooth = ind.stochastic(high, low, close, 3, 2, 1)
+    assert smooth["k"].iloc[3] == pytest.approx((st["k"].iloc[2] + st["k"].iloc[3]) / 2)
+    flat = pd.Series([5.0] * 5)
+    assert ind.stochastic(flat, flat, flat, 3, 1, 1)["k"].iloc[-1] == 50.0
+
+
+def test_stochastic_rejects_bad_period() -> None:
+    s = pd.Series([1.0, 2.0])
+    with pytest.raises(ValueError):
+        ind.stochastic(s, s, s, 0)
+
+
+def test_adx_trend_and_range() -> None:
+    n = 80
+    up = pd.Series([100.0 + i for i in range(n)])
+    trend = ind.adx(up + 0.5, up - 0.5, up, 14)
+    assert math.isnan(trend["adx"].iloc[20])
+    assert trend["adx"].iloc[-1] > 90
+    assert trend["plus_di"].iloc[-1] > trend["minus_di"].iloc[-1]
+    zig = pd.Series([100.0 + (1 if i % 2 else -1) for i in range(n)])
+    side = ind.adx(zig + 0.5, zig - 0.5, zig, 14)
+    assert side["adx"].iloc[-1] < 20
+
+
+def test_adx_rejects_bad_period() -> None:
+    s = pd.Series([1.0, 2.0])
+    with pytest.raises(ValueError):
+        ind.adx(s, s, s, 0)
