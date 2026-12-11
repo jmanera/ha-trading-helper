@@ -1,0 +1,61 @@
+configuration:
+  news_currencies:
+    name: Monedas de las noticias
+    description: Solo se muestran titulares que nombran estas monedas (BTC, ETH...). Vacío = todos.
+  news_feeds:
+    name: Feeds RSS de noticias
+    description: Medios cripto de los que se leen titulares, sin sentimiento, cuando no hay token de CryptoPanic.
+  rss_refresh_minutes:
+    name: Titulares RSS cada (minutos)
+    description: Por defecto 30.
+  cryptopanic_token:
+    name: Token de CryptoPanic (de pago)
+    description: Opcional. Desde 2026 la API de CryptoPanic solo tiene planes de pago. Con token, las noticias llevan los votos alcista/bajista y cuentan en el indicador.
+  cryptopanic_plan:
+    name: Plan de CryptoPanic
+    description: Parte de la dirección de la API de tu plan, como aparece en tu panel de CryptoPanic. Por defecto growth.
+  news_refresh_minutes:
+    name: CryptoPanic cada (minutos)
+    description: Los planes tienen cuota mensual; 180 minutos son unas 240 consultas al mes.
+  coinmarketcal_key:
+    name: Clave de CoinMarketCal
+    description: Opcional; el plan Free sirve (coinmarketcal.com/developer/signup). Sin ella no hay eventos cripto.
+  events_coins:
+    name: Monedas de los eventos
+    description: Identificadores de CoinMarketCal (bitcoin, ethereum...). Vacío = los eventos más destacados de todas.
+  events_refresh_minutes:
+    name: Eventos cada (minutos)
+    description: Los eventos cambian poco; 6 horas basta.
+  fng_refresh_minutes:
+    name: Miedo y codicia cada (minutos)
+    description: El índice cambia una vez al día. Por defecto 60.
+  macro_countries:
+    name: Monedas del calendario macro
+    description: Divisas cuyos datos de alto impacto se muestran (USD, EUR...).
+  macro_refresh_minutes:
+    name: Calendario macro cada (minutos)
+    description: La fuente limita las consultas. Por defecto 240.
+  positioning_coins:
+    name: Monedas del posicionamiento
+    description: Funding y long/short de sus perpetuos USDT en OKX.
+  positioning_refresh_minutes:
+    name: Posicionamiento cada (minutos)
+    description: Por defecto 15.
+  timezone:
+    name: Zona horaria
+    description: Para las horas de la Fed y del calendario macro.
+  log_level:
+    name: Nivel de registro
+    description: Detalle de los registros de la app.
+  mqtt_host:
+    name: Servidor MQTT
+    description: Vacío = el broker que anuncia el Supervisor (app Mosquitto).
+  mqtt_port:
+    name: Puerto MQTT
+    description: Solo si usas un broker propio.
+  mqtt_username:
+    name: Usuario MQTT
+    description: Solo si usas un broker propio.
+  mqtt_password:
+    name: Contraseña MQTT
+    description: Solo si usas un broker propio.

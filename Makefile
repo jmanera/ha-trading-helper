@@ -53,7 +53,7 @@ down:
 	docker compose down
 
 app-bundle:  ## Self-contained app folders for /addons (/local_apps) on Home Assistant
-	for app in ha_trading_helper:trading_helper intraday_monitor:intraday_monitor okx_journal:okx_journal crypto_fundamentals:crypto_fundamentals; do \
+	for app in ha_trading_helper:trading_helper intraday_monitor:intraday_monitor okx_journal:okx_journal crypto_fundamentals:crypto_fundamentals crypto_sentiment:crypto_sentiment; do \
 		out=dist/$${app%%:*}; src=$${app##*:}; \
 		rm -rf $$out && mkdir -p $$out && cp -r $$src/. $$out/ && \
 		cp -r pyproject.toml uv.lock README.md src $$out/ && \

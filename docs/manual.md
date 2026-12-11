@@ -157,6 +157,21 @@ uv run ha-trading-helper journal status   # resumen desde la base de datos
 make journal                              # panel en http://localhost:8099
 ```
 
+## Sentimiento Cripto (quinta app)
+
+[crypto_sentiment/](../crypto_sentiment/) publica por MQTT los sensores
+`sensor.crypto_sentiment_*`: miedo y codicia (alternative.me), titulares RSS de medios cripto
+(o noticias con votos con un plan de pago de CryptoPanic), eventos cripto (CoinMarketCal,
+clave opcional), próxima decisión de la Fed con hora de España, datos macro de alto impacto
+(Forex Factory), funding y long/short de BTC y ETH (OKX) y un indicador agregado 0-100
+**orientativo**. Panel: [dashboards/sentimiento_cripto.yaml](../dashboards/sentimiento_cripto.yaml).
+Fuentes, ritmos, claves y cálculo: [crypto_sentiment/DOCS.md](../crypto_sentiment/DOCS.md);
+decisiones: [ADR 0005](adr/0005-sentimiento-cripto.md).
+
+```bash
+uv run ha-trading-helper sentiment status   # consulta las fuentes y muestra cada sensor, sin MQTT
+```
+
 ## Esfera para el reloj
 
 La esfera **Bitácora OKX** para Wear OS muestra en el reloj la hora, la fecha, el valor de la
@@ -198,7 +213,7 @@ Home Assistant, desde la pestaña de configuración de la app.
 ## Instalación en Home Assistant (app local)
 
 ```bash
-make app-bundle          # crea dist/ha_trading_helper/, dist/intraday_monitor/ y dist/okx_journal/
+make app-bundle          # crea una carpeta por app en dist/ (también dist/crypto_sentiment/)
 ```
 
 1. Copia las carpetas que quieras de `dist/` a la carpeta de apps locales de Home Assistant:
@@ -212,6 +227,7 @@ make app-bundle          # crea dist/ha_trading_helper/, dist/intraday_monitor/ 
 | **HA Trading Helper** | app **Mosquitto broker** e integración MQTT | copia `dashboards/ha_trading_helper.yaml` como panel nuevo y adapta `notify.notify` en la automatización de ejemplo |
 | **Monitor intradía** | Mosquitto e integración MQTT | panel `dashboards/intraday_monitor.yaml` y aviso de ejemplo |
 | **Bitácora OKX** | clave de OKX de solo lectura; recomendado la app **MariaDB** | crea la base y el usuario en MariaDB, rellena las opciones y activa *Mostrar en la barra lateral* ([guía](../okx_journal/DOCS.md)) |
+| **Sentimiento Cripto** | Mosquitto e integración MQTT; opcionales: clave de CoinMarketCal y plan de pago de CryptoPanic | panel `dashboards/sentimiento_cripto.yaml` ([guía](../crypto_sentiment/DOCS.md)) |
 
 Las credenciales de MQTT se obtienen solas del Supervisor. La app de señales, al arrancar,
 hace un ciclo, lo repite tras cada cierre de vela (con 4 h: 00, 04, 08, 12, 16
@@ -229,15 +245,16 @@ src/ha_trading_helper/
   backtest/     motor, métricas, walk-forward
   publish/      payloads MQTT Discovery, publicador con last-will
   intraday/     monitor intradía (segunda app)
+  sentiment/    Sentimiento Cripto: miedo y codicia, noticias, eventos, Fed, macro, funding
   journal/      bitácora OKX: cliente de solo lectura, base de datos, FIFO, rendimiento, web
   service.py    ciclo de análisis      scheduler.py  modo servicio      cli.py
-trading_helper/  intraday_monitor/  okx_journal/   apps de Home Assistant (config.yaml, Dockerfile, traducciones)
+trading_helper/  intraday_monitor/  okx_journal/  crypto_fundamentals/  crypto_sentiment/   apps de Home Assistant (config.yaml, Dockerfile, traducciones)
 wear/            apps de Wear OS, un módulo de Gradle cada una (okx-journal-face/: la esfera)
 ```
 
 `indicators/` y `strategy/` no tocan red ni reloj y tienen cobertura del 100 %. La CI
 (GitHub Actions) ejecuta lint, mypy estricto, tests (incluida integración con Mosquitto real),
-auditoría de dependencias, construye la imagen de las cuatro apps para amd64 y arm64, y cada lunes
+auditoría de dependencias, construye la imagen de las cinco apps para amd64 y arm64, y cada lunes
 repite la validación con datos reales de OKX.
 
 Las capturas del README salen de datos inventados, nunca de una cuenta real:

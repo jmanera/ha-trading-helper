@@ -2,8 +2,9 @@
 
 # HA Trading Helper
 
-**Cuatro apps de Home Assistant y una esfera de reloj para seguir el mercado cripto de OKX,
-analizar sus fundamentales y llevar un diario de tus inversiones, explicadas en lenguaje llano.**
+**Cinco apps de Home Assistant y una esfera de reloj para seguir el mercado cripto de OKX,
+analizar sus fundamentales y su sentimiento y llevar un diario de tus inversiones, explicadas
+en lenguaje llano.**
 
 [![CI](https://github.com/jmanera/ha-trading-helper/actions/workflows/ci.yml/badge.svg)](https://github.com/jmanera/ha-trading-helper/actions/workflows/ci.yml)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
@@ -68,6 +69,18 @@ desarrollo, riesgo de dilución y de liquidez y perspectiva alcista, neutral o b
 métrica explicada. Una pestaña **Mercado** muestra el índice de miedo y codicia de CoinGecko,
 su histórico y la capitalización y dominancia del mercado. Con datos públicos de OKX,
 CoinGecko, DefiLlama y GitHub ([cómo puntúa](crypto_fundamentals/DOCS.md)).
+
+### 🌡️ Sentimiento Cripto
+
+Un panel **Sentimiento Cripto** que reúne lo que puede mover el mercado: índice de **miedo y
+codicia** (alternative.me) con su histórico, los **titulares** de CoinDesk, Cointelegraph y
+Decrypt sobre BTC y ETH, **eventos** de cada moneda (CoinMarketCal), la **próxima reunión de
+la Fed** destacada con la hora de España, los **datos macro** de alto impacto (IPC, empleo),
+el **funding** y el **long/short** de BTC y ETH en OKX, y un **indicador agregado** alcista,
+neutral o bajista que explica de dónde sale. Funciona sin claves; la de CoinMarketCal
+(eventos) y un plan de pago de CryptoPanic (noticias con votos) son opcionales
+([cómo obtenerlas y cómo calcula](crypto_sentiment/DOCS.md)).
+Es **orientativo**: describe el ánimo del mercado, no es una recomendación de inversión.
 
 ### ⌚ Y en la muñeca
 
@@ -137,6 +150,7 @@ flowchart LR
         I[Monitor intradía<br/>cada 5 min]
         J[Bitácora OKX<br/>cada 5 min · ingress]
         F[Análisis fundamental<br/>cada 5 min · ingress]
+        C[Sentimiento Cripto<br/>cada fuente a su ritmo]
         M[(Mosquitto)]
         D[(MariaDB)]
         UI[Paneles, avisos<br/>y Telegram]
@@ -144,8 +158,10 @@ flowchart LR
     W[Esfera Wear OS<br/>complicaciones de HA]
     OKX -- velas públicas --> S & I & F
     APIs[(CoinGecko · DefiLlama<br/>GitHub)] --> F
+    SAPIs[(alternative.me · RSS de medios<br/>CoinMarketCal · Forex Factory)] --> C
+    OKX -- funding y long/short --> C
     OKX -- clave de solo lectura --> J
-    S & I & J -- MQTT Discovery --> M --> UI
+    S & I & J & C -- MQTT Discovery --> M --> UI
     J <--> D
     UI --> W
 ```
@@ -196,7 +212,7 @@ make wear-install   # compila wear/ e instala la esfera en el reloj conectado co
 | Cobertura | > 90 % en total y 100 % en indicadores y estrategia |
 | Tipos y estilo | `mypy --strict`, Ruff |
 | Seguridad | Bandit, pip-audit y escaneo de secretos |
-| CI | GitHub Actions: lo anterior, las imágenes de las cuatro apps para amd64 y arm64, y la esfera validada con el esquema oficial de Google y compilada |
+| CI | GitHub Actions: lo anterior, las imágenes de las cinco apps para amd64 y arm64, y la esfera validada con el esquema oficial de Google y compilada |
 
 ```bash
 make check    # lint + tipos + tests + auditoría
