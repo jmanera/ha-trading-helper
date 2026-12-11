@@ -17,9 +17,10 @@ import uvicorn
 from ha_trading_helper.fundamentals.analysis import Analysis, Analyzer
 from ha_trading_helper.fundamentals.cache import Cache
 from ha_trading_helper.fundamentals.config import FundamentalsSettings
-from ha_trading_helper.fundamentals.market import Pair, load_pairs
+from ha_trading_helper.fundamentals.market import QUOTE, Pair, load_pairs
 from ha_trading_helper.fundamentals.sentiment import Global, record
 from ha_trading_helper.fundamentals.sources import CoinGecko, DefiLlama, GitHub
+from ha_trading_helper.journal.okx import OkxReadClient
 from ha_trading_helper.okx.client import OkxClient
 
 # Free Demo plan: 30 calls a minute and 10.000 a month.
@@ -29,6 +30,7 @@ COINGECKO_CALLS_PER_COIN = 2  # /coins/{id} and its market chart
 # by the loop: under 1.500 calls a month even with the page always open.
 GLOBAL_MINUTES = 30
 GLOBAL_LOOP_HOURS = 6
+HOLDING_MIN_USD = 1.0  # smaller balances are dust left by trades, not a position
 
 log = structlog.get_logger(__name__)
 
@@ -61,12 +63,21 @@ class FundamentalsService:
         defillama: DefiLlama | None = None,
         github: GitHub | None = None,
         cache: Cache | None = None,
+        account: OkxReadClient | None = None,
         clock: Callable[[], float] = time.time,
     ) -> None:
         self.settings = settings
         self.cache = cache or Cache(settings.data_dir / "fundamentals.db")
         self._clock = clock
         self.okx = okx or OkxClient()
+        self.account = account
+        if self.account is None and settings.okx_ready:
+            self.account = OkxReadClient(
+                settings.okx_api_key or "",
+                settings.okx_api_secret or "",
+                settings.okx_passphrase or "",
+                base_url=settings.okx_base_url,
+            )
         self.sources = (
             coingecko or CoinGecko(settings.coingecko_api_key, on_call=self._count_coingecko),
             defillama or DefiLlama(),
@@ -85,6 +96,8 @@ class FundamentalsService:
         self.pairs: list[Pair] = [Pair(**p) for p in saved.get("pairs", [])]
         self.updated: float | None = saved.get("ts")
         self.error = ""
+        self.holdings: dict[str, float] = {}  # coin -> value held in USD, bots included
+        self.holdings_error = ""
         self.bulk: BulkRun | None = None
         self._bulk_task: asyncio.Task[None] | None = None
         self._lock = asyncio.Lock()
@@ -112,6 +125,22 @@ class FundamentalsService:
                 return
             self.updated, self.error = self._clock(), ""
             self.cache.put("pairs", {"ts": self.updated, "pairs": [asdict(p) for p in self.pairs]})
+        await self.refresh_holdings()
+
+    async def refresh_holdings(self) -> None:
+        """The coins in the account worth at least HOLDING_MIN_USD; the last ones on failure."""
+        if self.account is None:
+            return
+        try:
+            balances = await self.account.balances()
+        except Exception as exc:
+            log.warning("fundamentals_holdings_failed", error=str(exc))
+            self.holdings_error = str(exc)
+            return
+        self.holdings_error = ""
+        self.holdings = {
+            b.ccy: b.eq_usd for b in balances if b.ccy != QUOTE and b.eq_usd >= HOLDING_MIN_USD
+        }
 
     @property
     def market(self) -> Global | None:
@@ -213,6 +242,8 @@ class FundamentalsService:
             with contextlib.suppress(asyncio.CancelledError):
                 await self._bulk_task
         await self.okx.aclose()
+        if self.account is not None:
+            await self.account.__aexit__(None, None, None)
         for source in self.sources:
             await source.aclose()
         self.cache.close()
@@ -237,6 +268,7 @@ class FundamentalsService:
             port=s.web_port,
             coingecko_key=bool(s.coingecko_api_key),
             github_token=bool(s.github_token),
+            okx_account=self.account is not None,
         )
         try:
             await server.serve()
