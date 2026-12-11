@@ -31,6 +31,14 @@ Assistant. **Solo lee**: no compra, no vende ni mueve nada. No es asesoramiento 
    MariaDB (`db_host` vacío) los datos se guardan en SQLite dentro de la app.
 4. Opcional: la app **Mosquitto broker** para los sensores.
 
+## Avisos por Telegram
+
+Tras cada sincronización, las operaciones nuevas de OKX (una línea por orden: compra o venta,
+cantidad, precio medio e importe) se envían al canal de Telegram. La primera sincronización,
+que lee todo el histórico, no avisa. Rellena `telegram_bot_token` (el token del bot) y `telegram_chat_id` (el chat id del canal,
+p. ej. `-1001234567890`; el bot tiene que ser administrador del canal). Vacías = sin avisos.
+Cómo obtener el chat id: [guía de Telegram](https://github.com/jmanera/ha-trading-helper/blob/main/docs/telegram.md).
+
 ## Por qué hace falta una base de datos
 
 OKX solo deja consultar por API las operaciones y movimientos de los **últimos 3 meses** y no

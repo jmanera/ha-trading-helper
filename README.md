@@ -97,6 +97,12 @@ calcula qué habría pasado con una sola posición a la vez. Con `--set clave=va
 variante sin tocar los parámetros guardados, p. ej. `--set use_stoch=false --set bar=1H`. Con
 `--posiciones N` (repetible) simula la cuenta repartida en N posiciones, 1/N en cada compra.
 
+### 📣 Avisos en un canal de Telegram
+
+Señales ENTRAR/SALIR, alertas intradía, operaciones nuevas de la bitácora y los eventos del
+Trading Bot (sugerencias, compras, TP/SL y errores) llegan a un canal de Telegram. Cada app
+envía directamente con el token y el chat id de sus opciones. [Cómo configurarlo](docs/telegram.md).
+
 ### ⌚ Y en la muñeca
 
 La esfera **Bitácora OKX** para Wear OS (probada en un Galaxy Watch 5) muestra el valor de la
@@ -238,6 +244,7 @@ make check    # lint + tipos + tests + auditoría
 - [Manual de uso](docs/manual.md): instalación, opciones, entidades y uso de las apps.
 - [Bitácora OKX](okx_journal/DOCS.md): requisitos, MariaDB y cómo calcula.
 - [Análisis fundamental](crypto_fundamentals/DOCS.md): fuentes, claves gratuitas y cómo puntúa.
+- [Avisos por Telegram](docs/telegram.md): el canal, el bot y qué envía cada app.
 - [Apps de reloj](wear/README.md): la esfera, cómo instalarla y cómo añadir más apps de Wear OS.
 - [Validación](docs/validation.md) e [investigación](docs/research/) de la estrategia.
 - [Decisiones de diseño](docs/adr/).

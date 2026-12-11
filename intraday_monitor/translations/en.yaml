@@ -23,6 +23,12 @@ configuration:
   cooldown_minutes:
     name: Pause between alerts (minutes)
     description: At most one alert of the same kind and pair within this time.
+  telegram_bot_token:
+    name: Telegram bot token
+    description: Token from @BotFather. The bot must be an administrator of the channel. Empty = no Telegram notices.
+  telegram_chat_id:
+    name: Telegram channel
+    description: Channel chat id (-100…) or @name if public. Empty = no Telegram notices.
   log_level:
     name: Log level
     description: Detail of the app logs.

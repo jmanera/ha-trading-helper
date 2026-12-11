@@ -274,10 +274,16 @@ class OkxTradeClient:
         items = await self._request("POST", "/api/v5/trade/order-algo", body=body)
         return str(items[0]["algoId"])
 
-    async def algo_state(self, algo_id: str) -> str:
-        """live, pause, partially_effective, effective, canceled or order_failed."""
+    async def algo_status(self, algo_id: str) -> tuple[str, str]:
+        """State (live, pause, partially_effective, effective, canceled or order_failed)
+        and, once an OCO fired, which leg did: ``tp`` or ``sl`` (empty before)."""
         items = await self._request("GET", "/api/v5/trade/order-algo", params={"algoId": algo_id})
-        return str(items[0].get("state", "")) if items else ""
+        if not items:
+            return "", ""
+        return str(items[0].get("state", "")), str(items[0].get("actualSide", ""))
+
+    async def algo_state(self, algo_id: str) -> str:
+        return (await self.algo_status(algo_id))[0]
 
     async def cancel_stop(self, inst_id: str, algo_id: str) -> None:
         await self._request(

@@ -59,6 +59,7 @@ from ha_trading_helper.intraday.store import MeasurementStore
 from ha_trading_helper.okx.client import RECENT_LIMIT, OkxClient, OkxError
 from ha_trading_helper.publish.mqtt import MqttPublisher, listen
 from ha_trading_helper.publish.payloads import Message
+from ha_trading_helper.publish.telegram import TelegramNotifier
 from ha_trading_helper.service import CONCURRENCY, resolve_universe
 
 log = structlog.get_logger(__name__)
@@ -99,6 +100,7 @@ class Monitor:
         self.settings = settings
         self.store = store or MeasurementStore(settings.data_dir / "intraday.db")
         self.publisher = MqttPublisher(settings)
+        self.telegram = TelegramNotifier.from_settings(settings)
         self.alert_settings = settings.alert_settings()
         self.cooldown = Cooldown(self.alert_settings.cooldown)
         self.open: dict[tuple[str, str], Trade] = {
@@ -350,6 +352,13 @@ class Monitor:
         msgs += self.plans_messages()
         return msgs
 
+    async def notify(self, new_alerts: list[Alert]) -> None:
+        """All the alerts of a cycle in one channel message (Telegram limits bursts)."""
+        if self.telegram is None or not new_alerts:
+            return
+        lines = ["🔔 Monitor intradía", *(f"• {a.text}" for a in new_alerts)]
+        await self.telegram.send("\n".join(lines))
+
     # cycle ----------------------------------------------------------------------------
     def _record_gap(self, now: datetime) -> None:
         prev = self.last_cycle
@@ -389,6 +398,7 @@ class Monitor:
                 self._discovered = True
             except Exception:
                 log.exception("publish_failed")
+            await self.notify(new_alerts)
             log.info(
                 "intraday_cycle", pairs=len(self.universe), alerts=len(new_alerts),
                 open=len(self.open), errors=len(self.errors),
@@ -429,4 +439,6 @@ class Monitor:
         commands.cancel()
         scheduler.shutdown(wait=False)
         await self.publisher.close()
+        if self.telegram is not None:
+            await self.telegram.aclose()
         self.store.close()

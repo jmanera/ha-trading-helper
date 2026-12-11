@@ -78,6 +78,22 @@ Las órdenes no se reintentan nunca: un reintento tras un corte podría comprar 
 
 Sin claves, el panel funciona igual pero solo muestra señales.
 
+## Avisos por Telegram
+
+El bot avisa al canal de Telegram de:
+
+- **Sugerencias nuevas** tras cada análisis (solo los pares que no estaban sugeridos en el
+  anterior; tras reiniciar la app, todas).
+- **Compra ejecutada**: cantidad, precio medio, importe, TP y SL, y cualquier advertencia.
+- **TP o SL ejecutado** en OKX, con el resultado aproximado (al precio de disparo, sin
+  comisiones). Se comprueba tras cada análisis y al pulsar **Actualizar estado desde OKX**.
+- **Errores**: análisis fallido (una vez, hasta que cambie) u orden rechazada por OKX.
+
+Rellena `telegram_bot_token` (el token del bot) y `telegram_chat_id` (el chat id del canal,
+p. ej. `-1001234567890`; el bot tiene que ser administrador del canal). Vacías = sin avisos.
+Cómo obtener el chat id: [guía de Telegram](https://github.com/jmanera/ha-trading-helper/blob/main/docs/telegram.md).
+Los avisos no son recomendaciones: comprar sigue exigiendo tu confirmación en el panel.
+
 ## Operaciones
 
 La pestaña **Operaciones** muestra **todas las posiciones abiertas de tu cuenta de OKX**, no

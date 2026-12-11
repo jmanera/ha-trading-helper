@@ -30,6 +30,12 @@ configuration:
   mqtt_enabled:
     name: Publicar sensores en MQTT
     description: Valor de la cuenta, resultado de hoy y de 30 días, comisiones y posiciones abiertas.
+  telegram_bot_token:
+    name: Token del bot de Telegram
+    description: Token que da @BotFather. El bot debe ser administrador del canal. Vacío = sin avisos por Telegram.
+  telegram_chat_id:
+    name: Canal de Telegram
+    description: Chat id del canal (-100…) o @nombre si es público. Vacío = sin avisos por Telegram.
   log_level:
     name: Nivel de registro
   mqtt_host:

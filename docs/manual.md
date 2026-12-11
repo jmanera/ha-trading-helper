@@ -10,6 +10,7 @@ capturas, mira el [README](../README.md).
 
 - [Señales: cómo funciona](#señales-cómo-funciona)
 - [Entidades en Home Assistant](#entidades-en-home-assistant)
+- [Avisos en un canal de Telegram](#avisos-en-un-canal-de-telegram)
 - [Operar desde Telegram](#operar-desde-telegram)
 - [Monitor intradía](#monitor-intradía-segunda-app)
 - [Bitácora OKX](#bitácora-okx-tercera-app)
@@ -81,6 +82,14 @@ que miran las reglas: medias de 50 y 200 velas, máximo de 20 velas, velas con E
 objetivos, volumen, RSI y MACD, cada panel con una leyenda corta. Se publica como entidad
 `image` y el panel lo muestra junto a la explicación; los avisos de ejemplo lo adjuntan cuando
 tratan del par mejor situado.
+
+## Avisos en un canal de Telegram
+
+Cada app envía sus avisos a un canal de Telegram con el token y el chat id de sus opciones
+(`telegram_bot_token`, `telegram_chat_id`); el bot tiene que ser administrador del canal.
+Señales ENTRAR/SALIR, alertas intradía, operaciones nuevas de la bitácora y sugerencias,
+compras, TP/SL y errores del Trading Bot. Configuración y detalle: [docs/telegram.md](telegram.md)
+y [ADR 0007](adr/0007-avisos-canal-telegram.md).
 
 ## Operar desde Telegram
 

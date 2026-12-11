@@ -5,6 +5,11 @@
 #
 # With several bots, add config_entry_id: <your bot entry> to every telegram_bot action.
 #
+# When the app sends its notices to a Telegram channel itself (telegram_bot_token and
+# telegram_chat_id in its options, see docs/telegram.md), skip the first automation
+# (the notice): keep only the three bridge automations, so the Comprar / Vender buttons
+# of the channel notices work. Use the same bot here and in the app.
+#
 # Flow: button press / text -> MQTT ha_trading_helper/telegram/in -> app
 #       app reply -> MQTT ha_trading_helper/telegram/out -> telegram_bot.send_message
 

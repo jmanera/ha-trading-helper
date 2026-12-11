@@ -105,9 +105,17 @@ class Settings(BaseSettings):
     discovery_prefix: str = "homeassistant"
     base_topic: str = "ha_trading_helper"
 
+    # Telegram channel for notices (the bot must be an administrator of the channel)
+    telegram_bot_token: str | None = None
+    telegram_chat_id: str | None = None  # -100… for a private channel, or @name if public
+
     # Scheduler
     run_delay_seconds: int = 60
     log_level: str = "INFO"
+
+    @property
+    def telegram_ready(self) -> bool:
+        return bool(self.telegram_bot_token and self.telegram_chat_id)
 
     @property
     def trading_ready(self) -> bool:

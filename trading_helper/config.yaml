@@ -1,5 +1,5 @@
 name: HA Trading Helper
-version: "0.5.0"
+version: "0.6.0"
 slug: ha_trading_helper
 description: Señales cripto explicables de OKX (spot, velas de 1 h a 1 día). Opcional, compra y venta confirmadas por Telegram.
 url: https://github.com/jmanera/ha-trading-helper
@@ -30,6 +30,8 @@ options:
   okx_demo: true
   max_order_amount: 500
   stop_loss_on_exchange: true
+  telegram_bot_token: ""
+  telegram_chat_id: ""
   log_level: INFO
 schema:
   quote_currency: list(USDC|USDT|EUR)
@@ -57,6 +59,8 @@ schema:
   okx_passphrase: password?
   max_order_amount: float(1,)
   stop_loss_on_exchange: bool
+  telegram_bot_token: password?
+  telegram_chat_id: str?
   log_level: list(DEBUG|INFO|WARNING|ERROR)
   mqtt_host: str?
   mqtt_port: port?

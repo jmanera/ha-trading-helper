@@ -1,4 +1,6 @@
 # Example: notify when any pair changes to ENTRAR or SALIR.
+# Not needed when the app sends to a Telegram channel (telegram_bot_token and
+# telegram_chat_id in its options, see docs/telegram.md): it would notify twice.
 # Replace notify.notify with your phone, e.g. notify.mobile_app_<device>.
 # Run it by hand (Run actions) to get the current best opportunity as a test message.
 - id: ha_trading_helper_cambio_senal

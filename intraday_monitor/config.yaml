@@ -20,6 +20,8 @@ options:
   breakout_alerts: true
   btc_alerts: true
   cooldown_minutes: 60
+  telegram_bot_token: ""
+  telegram_chat_id: ""
   log_level: INFO
 schema:
   quote_currency: list(USDC|USDT|EUR)
@@ -30,6 +32,8 @@ schema:
   breakout_alerts: bool
   btc_alerts: bool
   cooldown_minutes: int(5,1440)
+  telegram_bot_token: password?
+  telegram_chat_id: str?
   log_level: list(DEBUG|INFO|WARNING|ERROR)
   mqtt_host: str?
   mqtt_port: port?
