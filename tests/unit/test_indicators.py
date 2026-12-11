@@ -141,3 +141,53 @@ def test_bollinger_bands() -> None:
     std = np.std([1.0, 2.0, 3.0])
     assert bb["lower"].iloc[2] == pytest.approx(2.0 - 2 * std)
     assert bb["upper"].iloc[4] == pytest.approx(4.0 + 2 * std)
+
+
+def ref_adx(h: list[float], lo: list[float], c: list[float], period: int = 14) -> list[float]:
+    """Textbook Wilder ADX with plain loops."""
+    n = len(c)
+    tr, pdm, mdm = [0.0] * n, [0.0] * n, [0.0] * n
+    for i in range(1, n):
+        up, down = h[i] - h[i - 1], lo[i - 1] - lo[i]
+        pdm[i] = up if up > down and up > 0 else 0.0
+        mdm[i] = down if down > up and down > 0 else 0.0
+        tr[i] = max(h[i] - lo[i], abs(h[i] - c[i - 1]), abs(lo[i] - c[i - 1]))
+    out = [math.nan] * n
+    s_tr = sum(tr[1 : period + 1]) / period
+    s_p = sum(pdm[1 : period + 1]) / period
+    s_m = sum(mdm[1 : period + 1]) / period
+    dx = []
+    for i in range(period, n):
+        if i > period:
+            s_tr = (s_tr * (period - 1) + tr[i]) / period
+            s_p = (s_p * (period - 1) + pdm[i]) / period
+            s_m = (s_m * (period - 1) + mdm[i]) / period
+        pdi, mdi = 100 * s_p / s_tr, 100 * s_m / s_tr
+        dx.append(100 * abs(pdi - mdi) / (pdi + mdi))
+        if len(dx) == period:
+            adx = sum(dx) / period
+            out[i] = adx
+        elif len(dx) > period:
+            adx = (adx * (period - 1) + dx[-1]) / period
+            out[i] = adx
+    return out
+
+
+def test_adx_matches_reference(prices: pd.Series) -> None:
+    high = prices + 1.5
+    low = prices - 1.2
+    d = ind.adx(high, low, prices)
+    assert_close(d["adx"], ref_adx(high.tolist(), low.tolist(), prices.tolist()))
+    assert set(d.columns) == {"adx", "plus_di", "minus_di"}
+
+
+def test_adx_direction_and_flat_market() -> None:
+    up = pd.Series(np.linspace(100, 200, 80))
+    d = ind.adx(up + 1, up - 1, up)
+    assert d["adx"].iloc[-1] > 50 and d["plus_di"].iloc[-1] > d["minus_di"].iloc[-1]
+    flat = pd.Series([100.0] * 60)
+    f = ind.adx(flat, flat, flat)
+    assert f["adx"].isna().all()  # no range at all: DI undefined, so no ADX either
+    still = pd.Series([100.0] * 60)
+    g = ind.adx(still + 1, still - 1, still)  # range but no direction
+    assert g["adx"].iloc[-1] == 0

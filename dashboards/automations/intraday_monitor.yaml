@@ -17,3 +17,28 @@
         parse_mode: plain_text
         title: "Monitor intradía"
         message: "{{ trigger.to_state.attributes.texto }}"
+
+# Example: send each on-demand analysis to Telegram once it is ready.
+- id: intraday_monitor_analisis
+  alias: "Monitor intradía: análisis de moneda"
+  description: Envía por Telegram el resultado de cada análisis pedido desde el panel.
+  mode: queued
+  triggers:
+    - trigger: state
+      entity_id: sensor.intraday_monitor_analisis
+      attribute: hora
+  actions:
+    - variables:
+        x: "{{ trigger.to_state.attributes }}"
+    - action: telegram_bot.send_message
+      data:
+        parse_mode: plain_text
+        title: "Análisis {{ x.par | default('') }}"
+        message: >-
+          {% if x.error is defined %}{{ x.error }}{% else %}{% set p = x.plan %}
+          {{ x.tendencias }}.
+          {{ p.titulo }}: {{ p.motivo }}
+          {% if p.entrada %}Entrada {{ p.entrada }} · SL {{ p.stop }} (-{{ p.riesgo_pct }} %) ·
+          TP1 {{ p.tp1 }} · TP2 {{ p.tp2 }} · trailing {{ p.trailing }}{% endif %}
+          {% for w in p.avisos %}⚠️ {{ w }}
+          {% endfor %}{% endif %}

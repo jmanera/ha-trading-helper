@@ -44,7 +44,8 @@ confirmación.
 
 Vigila velas de 5 y 15 minutos y avisa de volumen anómalo, movimientos bruscos, rupturas de
 24 h y cambios de mercado. Al mismo tiempo **mide en papel** dos reglas intradía fijas
-frente a un control al azar, para saber si tienen ventaja real.
+frente a un control al azar, para saber si tienen ventaja real. Y, cuando le escribes una
+moneda, analiza su par USDC en 4 temporalidades y propone entrada, stop, TP y trailing.
 
 </td>
 <td width="33%" valign="top">

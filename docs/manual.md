@@ -116,6 +116,11 @@ consulta a OKX los pares más líquidos (por defecto 20 en USDT) y:
 - **Mide en papel** dos reglas intradía fijadas antes de empezar, cada una frente a un control
   que entra al azar, con costes realistas. Tras al menos 28 días y 100 operaciones dice si
   alguna tiene ventaja de verdad (B llega antes; A necesitará unas 6 semanas). Reglas y criterio: [docs/research/intraday.md](research/intraday.md).
+- **Analiza bajo demanda** la moneda que escribas en `text.intraday_monitor_analizar` (siempre
+  en su par USDC): tendencia en 15 min, 1 h, 4 h y 1 día, y un plan de compra con entrada,
+  stop, TP1/TP2 y trailing stop, o «esperar» si el fondo es bajista. Cada plan se sigue en
+  papel para saber, con el tiempo, si la receta funciona. Detalle en
+  [intraday_monitor/DOCS.md](../intraday_monitor/DOCS.md).
 
 No opera ni necesita claves. Si se corta, al volver recupera de OKX las velas que faltan y las
 procesa en orden. `ha-trading-helper intraday status` resume la medición desde la base de datos
