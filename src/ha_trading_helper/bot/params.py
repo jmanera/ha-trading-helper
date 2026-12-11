@@ -80,6 +80,9 @@ class BotParams(BaseModel):
     amount_pct: float = Field(100.0, gt=0, le=100)
     max_amount: float = Field(0.0, ge=0)  # 0 = no cap per order
     max_drift_pct: float = Field(1.0, gt=0, le=20)  # price move tolerated before buying
+    # Split the account into this many positions: each buy is 1/N of the account (EUR plus
+    # the value of the open positions) and no buy while N are open. 0 = off (amount_pct).
+    max_positions: int = Field(0, ge=0, le=50)
 
     # Operaciones: hide holdings worth less than this (dust)
     min_position_eur: float = Field(1.0, ge=0)
@@ -92,9 +95,16 @@ class BotParams(BaseModel):
             raise ValueError("la temporalidad superior debe ser mayor que la de las velas")
         return self
 
-    def amount_for(self, available: float) -> float:
-        """Suggested amount of a buy, in EUR, rounded down to the cent."""
-        amount = available * self.amount_pct / 100
+    def amount_for(self, available: float, account: float | None = None) -> float:
+        """Suggested amount of a buy, in EUR, rounded down to the cent.
+
+        With ``max_positions`` and the ``account`` value known, 1/N of the account (never
+        more than the EUR available); otherwise ``amount_pct`` of the EUR available.
+        """
+        if self.max_positions > 0 and account is not None:
+            amount = min(available, account / self.max_positions)
+        else:
+            amount = available * self.amount_pct / 100
         if self.max_amount > 0:
             amount = min(amount, self.max_amount)
         return max(int(amount * 100) / 100, 0.0)

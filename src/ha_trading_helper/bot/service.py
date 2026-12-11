@@ -188,6 +188,14 @@ class BotService:
         pending = self.take(token)
         if pending is None:
             raise OrderRejected("La confirmación ha caducado o ya se usó. Vuelve a empezar.")
+        limit = self.params.max_positions
+        if limit > 0:
+            book = await self.portfolio()
+            if book is not None and book.open_positions >= limit:
+                raise OrderRejected(
+                    f"Ya tienes {book.open_positions} posiciones abiertas (máximo {limit}). "
+                    "Espera a que se cierre alguna o sube el máximo en Parámetros."
+                )
         request = OpenRequest(
             pair=pending.pair,
             amount=pending.amount,

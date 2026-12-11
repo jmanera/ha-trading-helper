@@ -11,8 +11,12 @@ y el SL (−{{ p.stop_loss_pct|num }} %) se calculan sobre el precio real de com
 {% else %}
 <div class="cards" style="margin-bottom:14px">
   <div class="card"><div class="k">Disponible para operar</div><div class="v">{{ available|num(2) }} €</div>
-  <div class="s">Importe propuesto: {{ amount|num(2) }} € ({{ p.amount_pct|num(0) }} %{% if p.max_amount > 0 %}, máx. {{ p.max_amount|num(2) }} €{% endif %})</div></div>
+  {% if book %}<div class="s">Importe propuesto: {{ amount|num(2) }} € (1/{{ p.max_positions }} de la cuenta, {{ book.account_eur|num(2) }} €{% if p.max_amount > 0 %}; máx. {{ p.max_amount|num(2) }} €{% endif %})</div>
+  {% else %}<div class="s">Importe propuesto: {{ amount|num(2) }} € ({{ p.amount_pct|num(0) }} %{% if p.max_amount > 0 %}, máx. {{ p.max_amount|num(2) }} €{% endif %})</div>{% endif %}</div>
+  {% if book %}<div class="card"><div class="k">Posiciones abiertas</div><div class="v">{{ book.open_positions }} / {{ p.max_positions }}</div>
+  <div class="s">Las de la pestaña Operaciones, sin contar stablecoins</div></div>{% endif %}
 </div>
+{% if full %}<div class="warn">Tienes {{ book.open_positions }} posiciones abiertas, el máximo de {{ p.max_positions }}: no se puede comprar hasta que se cierre alguna.</div>{% endif %}
 {% endif %}
 
 <form class="inline" method="post" action="{{ base }}/analizar">
@@ -40,7 +44,7 @@ y el SL (−{{ p.stop_loss_pct|num }} %) se calculan sobre el precio real de com
   <td><form class="inline" method="post" action="{{ base }}/revisar">
     <input type="hidden" name="pair" value="{{ s.pair }}">
     <input type="number" name="amount" value="{{ '%.2f'|format(amount) if amount else '' }}" min="0.01"{% if available %} max="{{ '%.2f'|format(available) }}"{% endif %} step="0.01" style="width:110px">
-    <button type="submit" {% if not can_trade %}disabled{% endif %}>Revisar</button>
+    <button type="submit" {% if not can_trade or full %}disabled{% endif %}>Revisar</button>
   </form></td>
 </tr>
 {% endfor %}

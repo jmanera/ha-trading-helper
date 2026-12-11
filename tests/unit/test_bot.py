@@ -839,3 +839,57 @@ def test_stablecoins_and_other_quotes_are_not_tradable() -> None:
     assert not tradable_pair("USDT-EUR") and not tradable_pair("EURC-EUR")
     assert not tradable_pair("SOL-USDC") and not tradable_pair("SOL-EUR", "suspend")
     assert not tradable_pair("SOL-EUR", category="2")
+
+
+# --- maximum of positions ----------------------------------------------------------------
+
+
+def test_amount_is_a_share_of_the_account_with_max_positions() -> None:
+    p = BotParams(max_positions=4)
+    assert p.amount_for(1000, account=2000) == 500
+    assert p.amount_for(300, account=2000) == 300  # never more than the EUR available
+    assert p.amount_for(1000) == 1000  # account unknown: amount_pct of the available
+    assert BotParams(max_positions=4, max_amount=100).amount_for(1000, account=2000) == 100
+    assert BotParams(max_positions=0, amount_pct=10).amount_for(1000, account=9e9) == 100
+
+
+def test_stablecoins_do_not_take_a_slot() -> None:
+    from ha_trading_helper.bot.portfolio import build
+
+    def h(ccy: str, eq: float, usd: float) -> Holding:
+        return Holding.from_api(
+            {"ccy": ccy, "eq": str(eq), "availBal": str(eq), "frozenBal": "0", "eqUsd": str(usd)}
+        )
+
+    tickers = [
+        Ticker(inst_id="SOL-EUR", last=100.0, bid=None, ask=None, volume_24h_quote=1),
+        Ticker(inst_id="USDC-EUR", last=0.9, bid=None, ask=None, volume_24h_quote=1),
+    ]
+    book = build([h("EUR", 100, 115), h("SOL", 1, 115), h("USDC", 50, 50)], tickers, [], [])
+    assert book.open_positions == 1
+    assert book.account_eur == pytest.approx(100 + 100 + 45)
+
+
+async def test_max_positions_in_the_panel_and_on_confirm(tmp_path: Path) -> None:
+    service, _ = make_service(tmp_path, trade=FakeTrade())
+    client = TestClient(create_app(service))
+    client.post("/analizar")
+    service.update_params(BotParams(max_positions=5))
+    home = client.get("/").text
+    assert "1/5 de la cuenta" in home and "3 / 5" in home and "el máximo de" not in home
+    service.update_params(BotParams(max_positions=3))
+    full = client.get("/").text
+    assert "el máximo de 3" in full and "disabled>Revisar" in full
+    pending = service.prepare("SOL-EUR", 50)
+    assert pending is not None
+    with pytest.raises(OrderRejected, match="Ya tienes 3 posiciones abiertas"):
+        await service.confirm(pending.token)
+
+    class Broken(FakeTrade):
+        async def holdings(self) -> list[Holding]:
+            raise OkxError("caído")
+
+    service.trade = Broken()  # type: ignore[assignment]
+    service._balance = None
+    broken = client.get("/").text
+    assert "caído" in broken

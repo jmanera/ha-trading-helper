@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from ha_trading_helper.bot.executor import BotTrade
-from ha_trading_helper.bot.params import QUOTE
+from ha_trading_helper.bot.params import QUOTE, STABLECOINS
 from ha_trading_helper.okx.models import Ticker
 from ha_trading_helper.okx.trade import AlgoOrder, Holding
 
@@ -97,6 +97,16 @@ class Portfolio:
     @property
     def value_eur(self) -> float:
         return sum(p.value_eur or 0.0 for p in self.positions)
+
+    @property
+    def account_eur(self) -> float:
+        """EUR (free and in orders) plus the value of every position shown."""
+        return self.eur_total + self.value_eur
+
+    @property
+    def open_positions(self) -> int:
+        """Positions that take a slot of ``max_positions``: stablecoins count as cash."""
+        return sum(p.ccy not in STABLECOINS for p in self.positions)
 
     @property
     def pnl_eur(self) -> float | None:

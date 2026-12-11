@@ -104,14 +104,29 @@ def create_app(service: BotService, *, timezone: str = "Europe/Madrid") -> FastA
 
     @app.get("/", response_class=HTMLResponse)
     async def signals(request: Request) -> HTMLResponse:
-        available = await service.available_eur()
+        book, failed = None, False
+        if service.params.max_positions > 0 and service.can_trade:
+            try:
+                book = await service.portfolio()
+            except OkxError as exc:
+                # Without the positions the amount and the limit are unknown: no amount.
+                service.balance_error, failed = str(exc), True
+        available = (
+            None if failed else book.eur_available if book else await service.available_eur()
+        )
+        account = book.account_eur if book else None
+        full = book is not None and book.open_positions >= service.params.max_positions
         return render(
             request,
             "signals.html",
             r=service.result,
             error=service.error,
             available=available,
-            amount=service.params.amount_for(available) if available is not None else None,
+            amount=(
+                service.params.amount_for(available, account) if available is not None else None
+            ),
+            book=book,
+            full=full,
             balance_error=service.balance_error,
         )
 

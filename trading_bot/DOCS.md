@@ -23,9 +23,25 @@ Se evalúan sobre la **última vela cerrada**:
 | Volumen de 24 h en EUR | ≥ 10.000 € |
 | Take profit / stop loss desde el precio real de compra | +5 % / −2,5 % |
 | Importe de cada compra | 100 % del saldo disponible en EUR, sin máximo por orden |
+| Máximo de posiciones | 0 = sin usar (el importe es el % del disponible) |
 
 Todo se cambia en la pestaña **Parámetros** del panel (se guarda en `/data/bot_params.json`).
 Cada regla se puede desactivar.
+
+### Máximo de posiciones
+
+Con un **máximo de posiciones** N mayor que 0, la cuenta se reparte en N partes:
+
+- El importe propuesto es **1/N de la cuenta**: tus EUR (libres y en órdenes) más el valor de
+  las posiciones de la pestaña Operaciones. Nunca supera los EUR disponibles, ni el máximo
+  por orden si has puesto uno.
+- Con N posiciones abiertas (las de Operaciones, sin contar stablecoins) no se puede comprar
+  hasta que se cierre alguna. Señales muestra cuántas hay abiertas.
+
+En el backtest de un año en 1H, comprar con todo el saldo dejaba al bot con la primera señal
+que aparecía, y esa selección salía bastante peor que la media. Con 5–10 posiciones y el
+filtro de BTC en 1D, la cuenta quedó cerca de cero (entre −1 % y +1 %) con una caída máxima
+del 15–18 %, en un año en que BTC cayó un 44 %.
 
 ### Temporalidad superior (desactivada por defecto)
 
