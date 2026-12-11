@@ -30,6 +30,12 @@ configuration:
   mqtt_enabled:
     name: Publish MQTT sensors
     description: Account value, today's and 30-day result, fees and open positions.
+  telegram_bot_token:
+    name: Telegram bot token
+    description: Token from @BotFather. The bot must be an administrator of the channel. Empty = no Telegram notices.
+  telegram_chat_id:
+    name: Telegram channel
+    description: Channel chat id (-100…) or @name if public. Empty = no Telegram notices.
   log_level:
     name: Log level
   mqtt_host:

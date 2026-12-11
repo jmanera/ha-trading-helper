@@ -25,7 +25,9 @@ from ha_trading_helper.okx.trade import OkxTradeClient
 from ha_trading_helper.publish import payloads
 from ha_trading_helper.publish.chart import render_chart
 from ha_trading_helper.publish.mqtt import MqttPublisher, serve_requests
+from ha_trading_helper.publish.telegram import TelegramNotifier
 from ha_trading_helper.service import SignalLog, load_validation_history, scan, validation_path
+from ha_trading_helper.strategy.actions import Action
 from ha_trading_helper.strategy.signal import Signal
 from ha_trading_helper.timeframe import close_hours
 from ha_trading_helper.trading.executor import Executor
@@ -38,12 +40,22 @@ VALIDATION_MAX_AGE = timedelta(days=7)
 VALIDATION_YEARS = 2.0
 
 
+def notice_text(sig: Signal, *, demo: bool = False) -> str:
+    """The ENTRAR / SALIR notice: title and the plain-language explanation."""
+    lines = [f"{'[DEMO] ' if demo else ''}{sig.pair}: {sig.action.value} ({sig.score}/100)"]
+    for p in sig.explanation:
+        lines.append(f"{p.icon} {p.title}{': ' + p.text if p.text else ''}")
+    return "\n".join(lines)
+
+
 class Runner:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self.store = CandleStore(settings.data_dir)
         self.signal_log = SignalLog(settings.data_dir)
         self.publisher = MqttPublisher(settings)
+        self.telegram = TelegramNotifier.from_settings(settings)
+        self._chart: tuple[str, bytes] | None = None  # (pair, png) of this cycle's best
         self._published_pairs: set[str] = set()
         self._swept_retained = False
         self._lock = asyncio.Lock()
@@ -92,11 +104,34 @@ class Runner:
         except Exception:
             log.exception("chart_failed", pair=best.pair)
             return []
+        self._chart = (best.pair, png)
         return [payloads.chart_message(png, self.settings.base_topic)]
+
+    async def notify(self, changed: list[Signal]) -> None:
+        """Every pair that turned ENTRAR or SALIR, to the Telegram channel.
+
+        With trading enabled the notice carries the Comprar / Vender button; the
+        conversation that follows goes through Home Assistant (ADR 0002).
+        """
+        if self.telegram is None:
+            return
+        demo = self.settings.trading_ready and self.settings.okx_demo
+        for sig in changed:
+            if sig.action not in (Action.ENTER, Action.EXIT):
+                continue
+            if self._chart is not None and self._chart[0] == sig.pair:
+                await self.telegram.send_photo(self._chart[1], f"{sig.pair}: {sig.action.value}")
+            keyboard = None
+            if self.settings.trading_ready:
+                enter = sig.action is Action.ENTER
+                keyboard = [f"{'Comprar' if enter else 'Vender'}:/hth "
+                            f"{'buy' if enter else 'sell'} {sig.pair}"]  # fmt: skip
+            await self.telegram.send(notice_text(sig, demo=demo), keyboard=keyboard)
 
     async def cycle(self) -> None:
         async with self._lock:
             started = datetime.now(UTC)
+            self._chart = None
             async with OkxClient() as client:
                 result = await scan(self.scan_settings(), client, self.store)
             self.latest = {sig.pair: sig for sig in result.signals}
@@ -129,6 +164,7 @@ class Runner:
             except Exception:
                 log.exception("publish_failed")
             changed = self.signal_log.record(result.signals)
+            await self.notify(changed)
             log.info(
                 "cycle_done",
                 pairs=len(result.signals),
@@ -222,5 +258,7 @@ class Runner:
         bridge.cancel()
         scheduler.shutdown(wait=False)
         await self.publisher.close()
+        if self.telegram is not None:
+            await self.telegram.aclose()
         if self.trade_client is not None:
             await self.trade_client.__aexit__(None, None, None)

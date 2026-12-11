@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 import structlog
 
 from ha_trading_helper.journal.config import REFERENCE
-from ha_trading_helper.journal.models import Balance, day_of
+from ha_trading_helper.journal.models import Balance, Fill, day_of
 from ha_trading_helper.journal.okx import OkxReadClient
 from ha_trading_helper.journal.prices import from_tickers, price_candidates
 from ha_trading_helper.journal.store import Store, bills, fills, orders
@@ -33,6 +33,8 @@ class SyncResult:
     bots: int = 0
     prices: int = 0
     errors: list[str] = field(default_factory=list)
+    # Fills read in this sync; empty on the first one, which reads the whole history.
+    fills: list[Fill] = field(default_factory=list)
 
 
 def value_now(
@@ -99,9 +101,12 @@ class Syncer:
         result.equity = equity
 
     async def _fills(self, result: SyncResult, now: datetime) -> None:
-        new = await self.client.fills(since=self.store.last_id(fills, "bill_id"))
+        since = self.store.last_id(fills, "bill_id")
+        new = await self.client.fills(since=since)
         self.store.save_fills(new)
         result.new_fills = len(new)
+        if since is not None:
+            result.fills = [f for f in new if f.bill_id != since]
 
     async def _bills(self, result: SyncResult, now: datetime) -> None:
         new = await self.client.bills(since=self.store.last_id(bills, "bill_id"))

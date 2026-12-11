@@ -1,5 +1,5 @@
 name: Bitácora OKX
-version: "0.2.1"
+version: "0.3.0"
 slug: okx_journal
 description: Panel de tu cuenta spot de OKX (solo lectura) con posiciones, comisiones, rendimiento por periodos y notas. Guarda el histórico en MariaDB.
 url: https://github.com/jmanera/ha-trading-helper
@@ -28,6 +28,8 @@ options:
   sync_minutes: 5
   timezone: Europe/Madrid
   mqtt_enabled: true
+  telegram_bot_token: ""
+  telegram_chat_id: ""
   log_level: INFO
 schema:
   okx_domain: list(www.okx.com|eea.okx.com|my.okx.com|us.okx.com)
@@ -42,6 +44,8 @@ schema:
   sync_minutes: int(1,60)
   timezone: str
   mqtt_enabled: bool
+  telegram_bot_token: password?
+  telegram_chat_id: str?
   log_level: list(DEBUG|INFO|WARNING|ERROR)
   mqtt_host: str?
   mqtt_port: port?

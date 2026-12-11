@@ -203,8 +203,7 @@ def create_app(service: BotService, *, timezone: str = "Europe/Madrid") -> FastA
 
     @app.post("/operaciones/actualizar")
     async def refresh_trades(request: Request) -> RedirectResponse:
-        if service.executor is not None:
-            await service.executor.refresh_states()
+        await service.refresh_trades()
         return _redirect(request, "operaciones")
 
     @app.get("/salud")

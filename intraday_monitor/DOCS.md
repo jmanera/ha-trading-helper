@@ -45,8 +45,16 @@ apunta el corte en `sensor.intraday_monitor_estado`.
   las últimas operaciones.
 - `sensor.intraday_monitor_estado`: salud, pares vigilados, versión de las reglas y cortes.
 
-Panel y avisos de ejemplo: `dashboards/intraday_monitor.yaml` y
-`dashboards/automations/intraday_monitor.yaml` en el repositorio.
+Panel de ejemplo: `dashboards/intraday_monitor.yaml` en el repositorio.
+
+## Avisos por Telegram
+
+Las alertas de cada ciclo de 5 minutos se envían juntas, en un mensaje, al canal de Telegram.
+Rellena `telegram_bot_token` (el token del bot) y `telegram_chat_id` (el chat id del canal,
+p. ej. `-1001234567890`; el bot tiene que ser administrador del canal). Vacías = sin avisos.
+Cómo obtener el chat id: [guía de Telegram](https://github.com/jmanera/ha-trading-helper/blob/main/docs/telegram.md).
+La automatización `dashboards/automations/intraday_monitor.yaml` es la alternativa sin canal;
+con el canal configurado, no la uses o recibirás cada alerta dos veces.
 
 ## Datos
 

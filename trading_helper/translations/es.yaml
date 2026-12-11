@@ -57,6 +57,12 @@ configuration:
   stop_loss_on_exchange:
     name: Stop en OKX
     description: Tras cada compra deja en OKX un stop-loss al nivel de la señal (2×ATR), que protege aunque Home Assistant esté caído.
+  telegram_bot_token:
+    name: Token del bot de Telegram
+    description: Token que da @BotFather. El bot debe ser administrador del canal. Vacío = sin avisos por Telegram.
+  telegram_chat_id:
+    name: Canal de Telegram
+    description: Chat id del canal (-100…) o @nombre si es público. Vacío = sin avisos por Telegram.
   log_level:
     name: Nivel de log
   mqtt_host:

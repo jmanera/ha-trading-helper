@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 import structlog
 import uvicorn
 
+from ha_trading_helper.bot import notices
 from ha_trading_helper.bot.config import BotSettings
 from ha_trading_helper.bot.executor import (
     BotExecutor,
@@ -26,6 +27,7 @@ from ha_trading_helper.bot.portfolio import Portfolio, build
 from ha_trading_helper.bot.scanner import ScanResult, Suggestion, scan
 from ha_trading_helper.okx.client import OkxClient, OkxError
 from ha_trading_helper.okx.trade import OkxTradeClient
+from ha_trading_helper.publish.telegram import TelegramNotifier
 
 log = structlog.get_logger(__name__)
 
@@ -58,6 +60,7 @@ class BotService:
         *,
         okx: OkxClient | None = None,
         trade: OkxTradeClient | None = None,
+        telegram: TelegramNotifier | None = None,
         clock: Callable[[], float] = time.time,
     ) -> None:
         self.settings = settings
@@ -75,6 +78,7 @@ class BotService:
             )
         self.trade_log = TradeLog(settings.data_dir / "bot_trades.json")
         self.executor = BotExecutor(self.trade, self.trade_log) if self.trade else None
+        self.telegram = telegram or TelegramNotifier.from_settings(settings)
         self.result: ScanResult | None = None
         self.error = ""
         self.scanning = False
@@ -109,6 +113,8 @@ class BotService:
             return self.result
         async with self._lock:
             self.scanning = True
+            before = self.result
+            previous_error = self.error
             try:
                 self.result = await scan(
                     self.okx, self.params, concurrency=self.settings.concurrency
@@ -119,7 +125,27 @@ class BotService:
                 self.error = str(exc)
             finally:
                 self.scanning = False
+            if self.error and self.error != previous_error:
+                await self.notify(notices.scan_error_text(self.error))
+            elif not self.error and self.result is not None:
+                seen = {s.pair for s in before.suggestions} if before is not None else set()
+                new = [s for s in self.result.suggestions if s.pair not in seen]
+                if new:
+                    await self.notify(notices.suggestions_text(new, self.result.bar))
             return self.result
+
+    async def notify(self, text: str) -> None:
+        if self.telegram is not None:
+            await self.telegram.send(text)
+
+    async def refresh_trades(self) -> None:
+        """Re-read the OCO of the open trades and tell the channel which ones fired."""
+        if self.executor is None:
+            return
+        before = {t.order_id: t.algo_state for t in self.trade_log.all()}
+        for trade in await self.executor.refresh_states():
+            if trade.algo_state == "effective" and before.get(trade.order_id) != "effective":
+                await self.notify(notices.closed_text(trade))
 
     def prepare(self, pair: str, amount: float) -> Pending | None:
         """Hold a one-time token for buying ``pair``; None if it is not suggested now."""
@@ -195,7 +221,13 @@ class BotService:
             current=await self.current_price(pending.pair),
         )
         self._balance = None  # the buy spends it
-        return await self.executor.open(request, self.params)
+        try:
+            trade = await self.executor.open(request, self.params)
+        except OkxError as exc:
+            await self.notify(notices.order_error_text(pending.pair, str(exc), self.demo))
+            raise
+        await self.notify(notices.bought_text(trade))
+        return trade
 
     async def scan_loop(self) -> None:
         while True:
@@ -204,9 +236,15 @@ class BotService:
             wait = (due - now).total_seconds() + self.settings.scan_delay_seconds
             await asyncio.sleep(max(wait, 1.0))
             await self.run_scan()
+            try:
+                await self.refresh_trades()
+            except Exception as exc:
+                log.warning("bot_refresh_trades_failed", error=str(exc))
 
     async def aclose(self) -> None:
         await self.okx.aclose()
+        if self.telegram is not None:
+            await self.telegram.aclose()
         if self.trade is not None:
             await self.trade.__aexit__(None, None, None)
 

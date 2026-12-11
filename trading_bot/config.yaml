@@ -1,5 +1,5 @@
 name: Trading Bot
-version: "0.1.0"
+version: "0.2.0"
 slug: trading_bot
 description: Analiza todos los pares spot en EUR de OKX en velas intradía (EMA, RSI, estocástico, MACD y volumen), sugiere entradas y, si confirmas, compra con TP/SL en OKX.
 url: https://github.com/jmanera/ha-trading-helper
@@ -20,6 +20,8 @@ options:
   okx_api_secret: ""
   okx_passphrase: ""
   timezone: Europe/Madrid
+  telegram_bot_token: ""
+  telegram_chat_id: ""
   log_level: INFO
 schema:
   okx_domain: list(www.okx.com|eea.okx.com|my.okx.com|us.okx.com)
@@ -28,4 +30,6 @@ schema:
   okx_api_secret: password?
   okx_passphrase: password?
   timezone: str
+  telegram_bot_token: password?
+  telegram_chat_id: str?
   log_level: list(DEBUG|INFO|WARNING|ERROR)

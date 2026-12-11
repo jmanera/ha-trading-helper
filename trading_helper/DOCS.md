@@ -50,6 +50,7 @@ asesoramiento financiero.
 | `okx_api_key` / `okx_api_secret` / `okx_passphrase` | | Clave API de OKX con permiso solo de Trade |
 | `max_order_amount` | 500 | Importe máximo por compra, en la moneda de cotización |
 | `stop_loss_on_exchange` | true | Deja en OKX un stop-loss al nivel de la señal tras cada compra |
+| `telegram_bot_token` / `telegram_chat_id` | | Bot y canal de Telegram para los avisos (ver abajo) |
 
 Ejemplo de posición:
 
@@ -60,13 +61,22 @@ positions:
     entry_time: "2026-11-01T12:00:00Z"
 ```
 
+## Avisos por Telegram
+
+Cada par que pasa a **ENTRAR** o **SALIR** se envía al canal de Telegram con su explicación,
+y con el gráfico si es la mejor oportunidad. Rellena `telegram_bot_token` (el token del bot) y `telegram_chat_id` (el chat id del canal,
+p. ej. `-1001234567890`; el bot tiene que ser administrador del canal). Vacías = sin avisos.
+Cómo obtener el chat id: [guía de Telegram](https://github.com/jmanera/ha-trading-helper/blob/main/docs/telegram.md).
+
 ## Operar desde Telegram
 
 1. Crea en OKX una clave API con permiso **solo de Trade** (nunca *Withdraw*) y vincúlala a
    la IP pública de tu casa. Para probar, créala en **Demo trading** y deja `okx_demo: true`.
 2. Rellena las tres opciones `okx_*`, activa `trading_enabled` y reinicia la app.
 3. Copia las automatizaciones de `dashboards/automations/ha_trading_helper_telegram.yaml` en
-   Home Assistant (sustituyen al aviso sin botones).
+   Home Assistant. Con el canal configurado, importa solo las tres del puente (botón, texto y
+   respuesta): los avisos del canal ya llevan el botón **Comprar** o **Vender**, y la
+   conversación sigue en tu chat privado con el bot.
 
 Al pulsar **Comprar**, el bot pide el importe; tras **Confirmar** compra a mercado, pone el
 stop en OKX y registra la posición. **Vender** cancela ese stop y vende la cantidad comprada.

@@ -198,7 +198,9 @@ async def test_oco_and_algo_state_requests() -> None:
         return_value=httpx.Response(200, json={"code": "0", "data": [{"algoId": "77"}]})
     )
     respx.get(f"{BASE_URL}/api/v5/trade/order-algo").mock(
-        return_value=httpx.Response(200, json={"code": "0", "data": [{"state": "effective"}]})
+        return_value=httpx.Response(
+            200, json={"code": "0", "data": [{"state": "effective", "actualSide": "tp"}]}
+        )
     )
     respx.get(f"{BASE_URL}/api/v5/public/instruments").mock(
         return_value=httpx.Response(
@@ -208,6 +210,7 @@ async def test_oco_and_algo_state_requests() -> None:
     async with OkxTradeClient("k", "s", "p") as c:
         assert await c.oco("SOL-EUR", "0.5", "178.50", "165.75") == "77"
         assert await c.algo_state("77") == "effective"
+        assert await c.algo_status("77") == ("effective", "tp")
         assert (await c.lot_rules("SOL-EUR")).tick_size == Decimal("0.01")
     body = json.loads(route.calls.last.request.content)
     assert body["ordType"] == "oco" and body["side"] == "sell" and body["tdMode"] == "cash"
@@ -222,6 +225,7 @@ async def test_algo_state_empty() -> None:
     )
     async with OkxTradeClient("k", "s", "p") as c:
         assert await c.algo_state("1") == ""
+        assert await c.algo_status("1") == ("", "")
 
 
 # --- order flow ----------------------------------------------------------------------
@@ -264,10 +268,10 @@ class FakeTrade:
         self.calls.append(("oco", inst_id, size, take_profit, stop_loss))
         return "algo1"
 
-    async def algo_state(self, algo_id: str) -> str:
+    async def algo_status(self, algo_id: str) -> tuple[str, str]:
         if algo_id == "broken":
             raise OkxError("nope")
-        return "effective"
+        return "effective", "tp"
 
     async def available(self, ccy: str) -> float:
         if self.eur < 0:

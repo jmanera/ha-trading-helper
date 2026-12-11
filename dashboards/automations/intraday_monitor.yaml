@@ -1,4 +1,6 @@
 # Example: forward every alert of the intraday monitor to Telegram.
+# Not needed when the app sends to a Telegram channel (telegram_bot_token and
+# telegram_chat_id in its options, see docs/telegram.md): it would notify twice.
 # With several bots, add config_entry_id: <your bot entry> to the telegram_bot action;
 # for the phone instead, replace it with notify.mobile_app_<device> (title + message).
 - id: intraday_monitor_alerta
