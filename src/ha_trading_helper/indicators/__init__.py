@@ -118,7 +118,7 @@ def stochastic(
 
 
 def adx(high: pd.Series, low: pd.Series, close: pd.Series, period: int = 14) -> pd.DataFrame:
-    """Wilder's directional movement: ``adx`` (trend strength, 0-100), ``plus_di``, ``minus_di``.
+    """Wilder's ADX with its directional lines +DI and -DI (0-100).
 
     Below ~20 the market moves sideways; above ~25 it trends (up when +DI > -DI).
     """
@@ -126,19 +126,15 @@ def adx(high: pd.Series, low: pd.Series, close: pd.Series, period: int = 14) -> 
         raise ValueError("period must be >= 1")
     up = high.astype(float).diff()
     down = -low.astype(float).diff()
-    plus_dm = up.where((up > down) & (up > 0), 0.0).where(up.notna())
-    minus_dm = down.where((down > up) & (down > 0), 0.0).where(down.notna())
+    plus_dm = up.where((up > down) & (up > 0), 0.0)
+    minus_dm = down.where((down > up) & (down > 0), 0.0)
+    plus_dm.iloc[0] = minus_dm.iloc[0] = float("nan")  # first bar has no previous bar
     tr = true_range(high, low, close)
     tr.iloc[0] = float("nan")
     smooth_tr = wilder(tr, period)
-    # No range at all (flat prices): no direction either, so both DI are 0.
-    flat = smooth_tr == 0
-    plus_di = (100 * wilder(plus_dm, period) / smooth_tr.where(~flat)).where(~flat, 0.0)
-    minus_di = (100 * wilder(minus_dm, period) / smooth_tr.where(~flat)).where(~flat, 0.0)
-    plus_di, minus_di = plus_di.where(smooth_tr.notna()), minus_di.where(smooth_tr.notna())
-    total = plus_di + minus_di
-    dx = (100 * (plus_di - minus_di).abs() / total.where(total > 0)).where(total != 0, 0.0)
-    dx = dx.where(total.notna())
-    return pd.DataFrame(
-        {"adx": wilder(dx, period), "plus_di": plus_di, "minus_di": minus_di}, index=close.index
-    )
+    plus = 100 * wilder(plus_dm, period) / smooth_tr.where(smooth_tr > 0)
+    minus = 100 * wilder(minus_dm, period) / smooth_tr.where(smooth_tr > 0)
+    total = plus + minus
+    dx = (100 * (plus - minus).abs() / total.where(total > 0)).where(total.notna())
+    dx = dx.where(~((total == 0) & plus.notna()), 0.0)  # no movement at all: no trend
+    return pd.DataFrame({"adx": wilder(dx, period), "plus_di": plus, "minus_di": minus})

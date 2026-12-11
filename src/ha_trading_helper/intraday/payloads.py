@@ -7,6 +7,10 @@ Topics::
     <base>/alerts/state|attributes   alerts in the last 24 h and the latest ones
     <base>/alerts/event              one message per new alert (event entity, not retained)
     <base>/rule_<key>/state|attributes  measurement of each rule (closed trades + stats)
+    <base>/analysis/set              coin to analyse, written by the text entity
+    <base>/analysis/input            last coin asked for (state of the text entity)
+    <base>/analysis/state|attributes latest on-demand analysis (trends + plan)
+    <base>/plans/state|attributes    paper follow-up of the plans handed out
 """
 
 from __future__ import annotations
@@ -18,6 +22,7 @@ from typing import Any
 from ha_trading_helper import __version__
 from ha_trading_helper.intraday.alerts import KINDS, Alert
 from ha_trading_helper.intraday.paper import Stats, Trade, signed
+from ha_trading_helper.intraday.plans import PlanStats, TrackedPlan, plan_row
 from ha_trading_helper.intraday.rules import RULES, RULES_VERSION, Rule
 from ha_trading_helper.publish.payloads import Message
 from ha_trading_helper.strategy.explain import fmt
@@ -60,6 +65,19 @@ def discovery_messages(base: str, prefix: str) -> list[Message]:
         _config("event", "alerta", "Alerta", base, prefix,
                 state_topic=f"{base}/alerts/event", event_types=list(KINDS),
                 icon="mdi:bell-ring"),
+    ]  # fmt: skip
+    msgs += [
+        _config("text", "analizar", "Analizar moneda (USDC)", base, prefix,
+                command_topic=f"{base}/analysis/set", state_topic=f"{base}/analysis/input",
+                min=0, max=20, icon="mdi:magnify"),
+        _config("sensor", "analisis", "Análisis", base, prefix,
+                state_topic=f"{base}/analysis/state",
+                json_attributes_topic=f"{base}/analysis/attributes",
+                icon="mdi:chart-timeline-variant"),
+        _config("sensor", "planes", "Planes en seguimiento", base, prefix,
+                state_topic=f"{base}/plans/state",
+                json_attributes_topic=f"{base}/plans/attributes",
+                unit_of_measurement="planes", icon="mdi:clipboard-text-clock"),
     ]  # fmt: skip
     for rule in RULES:
         msgs.append(
@@ -138,4 +156,38 @@ def system_messages(health: str, attrs: dict[str, Any], base: str) -> list[Messa
     return [
         Message(f"{base}/system/state", health),
         Message(f"{base}/system/attributes", json.dumps(attrs)),
+    ]
+
+
+def analysis_messages(state: str, attrs: dict[str, Any], base: str,
+                      asked: str | None = None) -> list[Message]:  # fmt: skip
+    msgs = [] if asked is None else [Message(f"{base}/analysis/input", asked)]
+    msgs.append(Message(f"{base}/analysis/state", state[:250]))
+    msgs.append(Message(f"{base}/analysis/attributes", json.dumps(attrs)))
+    return msgs
+
+
+def plans_messages(st: PlanStats, plans: list[TrackedPlan], base: str) -> list[Message]:
+    attrs: dict[str, Any] = {
+        "pendientes": st.pending,
+        "abiertos": st.open,
+        "cerrados": st.closed,
+        "caducados": st.expired,
+        "aciertos_fijo": round(st.win_fixed * 100, 1),
+        "aciertos_trailing": round(st.win_trailing * 100, 1),
+        "media_r_fijo": round(st.mean_r_fixed, 3),
+        "media_r_trailing": round(st.mean_r_trailing, 3),
+        "ic95_r_fijo": [round(x, 3) for x in st.ci_r_fixed],
+        "ic95_r_trailing": [round(x, 3) for x in st.ci_r_trailing],
+        "resumen": (
+            f"{st.closed} cerrados · TP fijo {signed(st.mean_r_fixed, 2)} R · "
+            f"trailing {signed(st.mean_r_trailing, 2)} R de media"
+            if st.closed
+            else "Ningún plan cerrado todavía."
+        ),
+        "ultimos": [plan_row(p) for p in plans[-10:][::-1]],
+    }
+    return [
+        Message(f"{base}/plans/state", str(st.total)),
+        Message(f"{base}/plans/attributes", json.dumps(attrs)),
     ]

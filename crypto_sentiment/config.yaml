@@ -1,0 +1,58 @@
+name: Sentimiento Cripto
+version: "0.2.2"
+slug: crypto_sentiment
+description: Miedo y codicia, titulares de noticias, eventos cripto, calendario de la Fed y macro, funding y long/short de OKX, y un indicador agregado orientativo. No opera.
+url: https://github.com/jmanera/ha-trading-helper
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: application
+boot: auto
+services:
+  - mqtt:need
+options:
+  news_currencies:
+    - BTC
+    - ETH
+  news_feeds:
+    - https://www.coindesk.com/arc/outboundfeeds/rss/
+    - https://cointelegraph.com/rss
+    - https://decrypt.co/feed
+  cryptopanic_token: ""
+  coinmarketcal_key: ""
+  events_coins: []
+  events_refresh_minutes: 360
+  macro_countries:
+    - USD
+  positioning_coins:
+    - BTC
+    - ETH
+  timezone: Europe/Madrid
+  log_level: INFO
+schema:
+  news_currencies:
+    - match(^[A-Za-z0-9]{2,10}$)
+  news_feeds:
+    - url
+  rss_refresh_minutes: int(10,1440)?
+  cryptopanic_token: password?
+  cryptopanic_plan: str?
+  news_refresh_minutes: int(30,1440)?
+  coinmarketcal_key: password?
+  events_coins:
+    - match(^[a-z0-9-]+$)
+  events_refresh_minutes: int(60,1440)
+  fng_refresh_minutes: int(15,1440)?
+  macro_countries:
+    - match(^[A-Z]{3}$)
+  macro_refresh_minutes: int(60,1440)?
+  positioning_coins:
+    - match(^[A-Z0-9]{2,10}$)
+  positioning_refresh_minutes: int(5,240)?
+  timezone: str
+  log_level: list(DEBUG|INFO|WARNING|ERROR)
+  mqtt_host: str?
+  mqtt_port: port?
+  mqtt_username: str?
+  mqtt_password: password?  # pragma: allowlist secret

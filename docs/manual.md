@@ -116,6 +116,11 @@ consulta a OKX los pares más líquidos (por defecto 20 en USDT) y:
 - **Mide en papel** dos reglas intradía fijadas antes de empezar, cada una frente a un control
   que entra al azar, con costes realistas. Tras al menos 28 días y 100 operaciones dice si
   alguna tiene ventaja de verdad (B llega antes; A necesitará unas 6 semanas). Reglas y criterio: [docs/research/intraday.md](research/intraday.md).
+- **Analiza bajo demanda** la moneda que escribas en `text.intraday_monitor_analizar` (siempre
+  en su par USDC): tendencia en 15 min, 1 h, 4 h y 1 día, y un plan de compra con entrada,
+  stop, TP1/TP2 y trailing stop, o «esperar» si el fondo es bajista. Cada plan se sigue en
+  papel para saber, con el tiempo, si la receta funciona. Detalle en
+  [intraday_monitor/DOCS.md](../intraday_monitor/DOCS.md).
 
 No opera ni necesita claves. Si se corta, al volver recupera de OKX las velas que faltan y las
 procesa en orden. `ha-trading-helper intraday status` resume la medición desde la base de datos
@@ -150,6 +155,21 @@ OKX solo da los últimos 3 meses y no guarda el valor pasado de la cuenta. Detal
 uv run ha-trading-helper journal sync     # trae los datos una vez
 uv run ha-trading-helper journal status   # resumen desde la base de datos
 make journal                              # panel en http://localhost:8099
+```
+
+## Sentimiento Cripto (quinta app)
+
+[crypto_sentiment/](../crypto_sentiment/) publica por MQTT los sensores
+`sensor.crypto_sentiment_*`: miedo y codicia (alternative.me), titulares RSS de medios cripto
+(o noticias con votos con un plan de pago de CryptoPanic), eventos cripto (CoinMarketCal,
+clave opcional), próxima decisión de la Fed con hora de España, datos macro de alto impacto
+(Forex Factory), funding y long/short de BTC y ETH (OKX) y un indicador agregado 0-100
+**orientativo**. Panel: [dashboards/sentimiento_cripto.yaml](../dashboards/sentimiento_cripto.yaml).
+Fuentes, ritmos, claves y cálculo: [crypto_sentiment/DOCS.md](../crypto_sentiment/DOCS.md);
+decisiones: [ADR 0005](adr/0005-sentimiento-cripto.md).
+
+```bash
+uv run ha-trading-helper sentiment status   # consulta las fuentes y muestra cada sensor, sin MQTT
 ```
 
 ## Esfera para el reloj
@@ -193,7 +213,7 @@ Home Assistant, desde la pestaña de configuración de la app.
 ## Instalación en Home Assistant (app local)
 
 ```bash
-make app-bundle          # crea dist/ha_trading_helper/, dist/intraday_monitor/ y dist/okx_journal/
+make app-bundle          # crea una carpeta por app en dist/ (también dist/crypto_sentiment/)
 ```
 
 1. Copia las carpetas que quieras de `dist/` a la carpeta de apps locales de Home Assistant:
@@ -207,6 +227,7 @@ make app-bundle          # crea dist/ha_trading_helper/, dist/intraday_monitor/ 
 | **HA Trading Helper** | app **Mosquitto broker** e integración MQTT | copia `dashboards/ha_trading_helper.yaml` como panel nuevo y adapta `notify.notify` en la automatización de ejemplo |
 | **Monitor intradía** | Mosquitto e integración MQTT | panel `dashboards/intraday_monitor.yaml` y aviso de ejemplo |
 | **Bitácora OKX** | clave de OKX de solo lectura; recomendado la app **MariaDB** | crea la base y el usuario en MariaDB, rellena las opciones y activa *Mostrar en la barra lateral* ([guía](../okx_journal/DOCS.md)) |
+| **Sentimiento Cripto** | Mosquitto e integración MQTT; opcionales: clave de CoinMarketCal y plan de pago de CryptoPanic | panel `dashboards/sentimiento_cripto.yaml` ([guía](../crypto_sentiment/DOCS.md)) |
 
 Las credenciales de MQTT se obtienen solas del Supervisor. La app de señales, al arrancar,
 hace un ciclo, lo repite tras cada cierre de vela (con 4 h: 00, 04, 08, 12, 16
@@ -224,9 +245,10 @@ src/ha_trading_helper/
   backtest/     motor, métricas, walk-forward
   publish/      payloads MQTT Discovery, publicador con last-will
   intraday/     monitor intradía (segunda app)
+  sentiment/    Sentimiento Cripto: miedo y codicia, noticias, eventos, Fed, macro, funding
   journal/      bitácora OKX: cliente de solo lectura, base de datos, FIFO, rendimiento, web
   service.py    ciclo de análisis      scheduler.py  modo servicio      cli.py
-trading_helper/  intraday_monitor/  okx_journal/  trading_bot/  apps de Home Assistant (config.yaml, Dockerfile, traducciones)
+trading_helper/  intraday_monitor/  okx_journal/  crypto_fundamentals/  crypto_sentiment/  trading_bot/   apps de Home Assistant (config.yaml, Dockerfile, traducciones)
 wear/            apps de Wear OS, un módulo de Gradle cada una (okx-journal-face/: la esfera)
 ```
 

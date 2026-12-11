@@ -23,7 +23,7 @@ from ha_trading_helper.fundamentals.analysis import (
 )
 from ha_trading_helper.fundamentals.cache import Cache
 from ha_trading_helper.fundamentals.config import FundamentalsSettings
-from ha_trading_helper.fundamentals.market import Pair, load_pairs, window
+from ha_trading_helper.fundamentals.market import Pair, load_pairs, macd_now, recent, window
 from ha_trading_helper.fundamentals.scoring import Inputs, ramp, score
 from ha_trading_helper.fundamentals.service import BulkRun, FundamentalsService
 from ha_trading_helper.fundamentals.sources import (
@@ -36,6 +36,7 @@ from ha_trading_helper.fundamentals.sources import (
     SourceError,
 )
 from ha_trading_helper.fundamentals.web import create_app, sort_pairs
+from ha_trading_helper.journal.models import Balance
 from ha_trading_helper.okx.models import Candle, Instrument, Ticker
 
 NOW = datetime(2026, 11, 27, 12, tzinfo=UTC)
@@ -561,8 +562,58 @@ async def test_load_pairs_filters_and_measures_4h() -> None:
     assert uni.change_4h == pytest.approx(0.1)
     assert uni.change_24h == pytest.approx(0.25) and sol.change_24h is None
     assert uni.listed == 1_500_000_000_000  # the oldest listing of the coin
-    assert pairs[2].change_4h is None
+    assert pairs[2].change_4h is None and pairs[2].trend is None
     assert window([]) == (None, None)
+    # Two candles: every short window is the same move and there is no MACD yet.
+    assert uni.change_1h == uni.change_15m == pytest.approx(0.1)
+    assert uni.macd is None and uni.trend == 1
+
+
+def candles(closes: list[float]) -> list[Candle]:
+    """Five-minute candles that open at the previous close."""
+    out, prev = [], closes[0]
+    for i, c in enumerate(closes):
+        out.append(
+            Candle(
+                ts=NOW - timedelta(minutes=5 * (len(closes) - i)),
+                open=prev,
+                high=max(prev, c),
+                low=min(prev, c),
+                close=c,
+                volume=1,
+                volume_quote=10,
+                confirmed=True,
+            )
+        )
+        prev = c
+    return out
+
+
+def test_recent_windows_and_macd() -> None:
+    # 300 bars rising for 25 h, then the last 15 min falling.
+    rows = candles([100 + i * 0.1 for i in range(297)] + [129, 128, 127])
+    r = recent(rows)
+    assert r.change_4h == pytest.approx(127 / rows[-48].open - 1)
+    assert r.change_1h == pytest.approx(127 / rows[-12].open - 1)
+    assert r.change_15m == pytest.approx(127 / 129.6 - 1)
+    assert r.volume_4h == 480
+    assert r.macd is not None and r.macd > 0  # the long rise still dominates
+    falling = recent(candles([200 - i * 0.2 for i in range(300)]))
+    assert falling.macd is not None and falling.macd < 0
+    assert macd_now(rows[:34]) is None and macd_now(rows[:35]) is not None
+
+
+def test_trend_is_the_majority_and_a_tie_follows_the_shortest() -> None:
+    def trend(d24: Any, d4: Any, d1: Any, d15: Any) -> int | None:
+        return Pair("A-USDC", 1, d4, 1, 1, change_24h=d24, change_1h=d1, change_15m=d15).trend
+
+    assert trend(0.1, 0.1, 0.1, -0.1) == 1
+    assert trend(-0.1, -0.1, 0.1, -0.1) == -1
+    assert trend(0.1, 0.1, -0.1, -0.1) == -1  # tie: the 15 min move decides
+    assert trend(-0.1, -0.1, 0.1, 0.1) == 1
+    assert trend(0.1, None, None, 0) == 1  # missing and flat windows do not vote
+    assert trend(None, None, None, None) is None
+    assert trend(0, 0, 0, 0) is None
 
 
 @respx.mock
@@ -661,6 +712,18 @@ def test_sort_pairs() -> None:
     assert order("par", False, "b") == ["B"]
     assert order("nope", True) == order("cambio", True)
 
+    short = [
+        Pair("A-USDC", 2, -0.1, 1, 1, change_24h=-0.1, change_1h=0.01, change_15m=0.02, macd=-1.0),
+        Pair("B-USDC", 1, 0.2, 1, 1, change_24h=0.1, change_1h=-0.03, change_15m=None, macd=0.5),
+        Pair("C-USDC", 1, 0.1, 1, 1, change_24h=0.1, change_1h=0.02, change_15m=-0.01),
+        Pair("D-USDC", 1, None, None, 1),
+    ]
+    assert [p.base for p in sort_pairs(short, "cambio15", True)] == ["A", "C", "B", "D"]
+    assert [p.base for p in sort_pairs(short, "cambio1h", True)] == ["C", "A", "B", "D"]
+    # Up first (strongest 4h move first), then down, then without data.
+    assert [p.base for p in sort_pairs(short, "tendencia", True)] == ["B", "C", "A", "D"]
+    assert [p.base for p in sort_pairs(short, "macd", True)] == ["B", "A", "C", "D"]
+
 
 async def test_service_refresh_persists_and_reports_errors(tmp_path: Path) -> None:
     svc = service(tmp_path)
@@ -690,6 +753,9 @@ async def test_pages(tmp_path: Path) -> None:
     with TestClient(create_app(svc)) as client:
         default = client.get("/").text
         assert "Cambio 4 h ↓" in default and "Cambio 24 h" in default
+        assert "Cambio 15 min" in default and "Cambio 1 h" in default
+        assert "Tendencia" in default and "MACD" in default and "▲" in default
+        assert '<div class="table-wrap">' in default and '<table class="sticky">' in default
         assert "Analizar todas" in default and "3 pares sin análisis reciente" in default
         page = client.get("/?orden=cambio&dir=asc&q=so", headers=ingress)
         assert page.status_code == 200
@@ -970,3 +1036,70 @@ async def test_market_page(tmp_path: Path) -> None:
         assert 'href="/" class="on"' in client.get("/").text
         r = client.post("/mercado/actualizar", headers=ingress, follow_redirects=False)
         assert r.headers["location"] == "/api/hassio_ingress/tok/mercado"
+
+
+# --- the coins held in the account ------------------------------------------------
+
+
+class FakeAccount:
+    def __init__(self) -> None:
+        self.fail = False
+        self.closed = False
+
+    async def balances(self) -> list[Balance]:
+        if self.fail:
+            raise RuntimeError("clave no válida")
+        return [
+            Balance(ccy="UNI", eq=10, cash_bal=10, stgy_eq=0, eq_usd=120.0),
+            Balance(ccy="SOL", eq=0.001, cash_bal=0.001, stgy_eq=0, eq_usd=0.2),  # dust
+            Balance(ccy="USDC", eq=500, cash_bal=500, stgy_eq=0, eq_usd=500.0),
+        ]
+
+    async def __aexit__(self, *_: object) -> None:
+        self.closed = True
+
+
+def test_okx_key_options() -> None:
+    assert not FundamentalsSettings().okx_ready
+    s = FundamentalsSettings(
+        okx_api_key="k",
+        okx_api_secret="s",  # noqa: S106  # pragma: allowlist secret
+        okx_passphrase="p",  # noqa: S106  # pragma: allowlist secret
+        okx_domain="eea.okx.com",
+    )
+    assert s.okx_ready and s.okx_base_url == "https://eea.okx.com"
+    svc = FundamentalsService(
+        s.model_copy(update={"data_dir": Path("/nonexistent")}), cache=Cache(":memory:")
+    )
+    assert svc.account is not None
+
+
+async def test_holdings_mark_the_rows(tmp_path: Path) -> None:
+    account = FakeAccount()
+    svc = FundamentalsService(
+        FundamentalsSettings(data_dir=tmp_path),
+        okx=FakeOkx(),  # type: ignore[arg-type]
+        coingecko=FakeCoinGecko(),  # type: ignore[arg-type]
+        defillama=FakeDefiLlama(),  # type: ignore[arg-type]
+        github=FakeGitHub(),  # type: ignore[arg-type]
+        account=account,  # type: ignore[arg-type]
+    )
+    await svc.refresh()
+    assert svc.holdings == {"UNI": 120.0}  # no dust and not the quote
+    with TestClient(create_app(svc)) as client:
+        page = client.get("/").text
+        assert page.count('class="held"') == 1 and "en cartera · 120 $" in page
+        assert "Las filas resaltadas" in page
+        account.fail = True
+        await svc.refresh_holdings()
+        page = client.get("/").text
+        assert "No se pudo leer tu cuenta de OKX: clave no válida" in page
+        assert 'class="held"' in page  # the last reading stays
+    await svc.aclose()
+    assert account.closed
+
+
+def test_without_a_key_the_list_says_how_to_mark_holdings(tmp_path: Path) -> None:
+    svc = service(tmp_path)
+    with TestClient(create_app(svc)) as client:
+        assert "añade una clave de OKX de solo lectura" in client.get("/").text

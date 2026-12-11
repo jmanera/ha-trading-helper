@@ -14,6 +14,16 @@ configuration:
   coin_ids:
     name: CoinGecko coins
     description: Only when a symbol points to the wrong coin. Format SYMBOL=coingecko-id, e.g. TON=the-open-network.
+  okx_domain:
+    name: OKX domain
+    description: Your account's. Accounts in Spain and the rest of the EEA use eea.okx.com.
+  okx_api_key:
+    name: OKX API key (optional)
+    description: Only to highlight the coins you hold in the list. Create a key with the Read permission only; it can be the OKX Journal's.
+  okx_api_secret:
+    name: OKX key secret
+  okx_passphrase:
+    name: OKX key passphrase
   timezone:
     name: Time zone
     description: For showing dates and times.

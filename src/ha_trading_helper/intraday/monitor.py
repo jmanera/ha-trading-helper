@@ -27,8 +27,16 @@ from ha_trading_helper.intraday.alerts import (
     fifteen_minute,
     five_minute,
 )
+from ha_trading_helper.intraday.analysis import (
+    TIMEFRAMES,
+    AnalysisError,
+    analyze,
+    as_dict,
+    normalize_pair,
+)
 from ha_trading_helper.intraday.config import IntradaySettings
 from ha_trading_helper.intraday.paper import Trade, stats, verdict
+from ha_trading_helper.intraday.plans import TrackedPlan, plan_stats, replay
 from ha_trading_helper.intraday.rules import (
     BAR_MINUTES,
     CONTROL_A,
@@ -49,7 +57,7 @@ from ha_trading_helper.intraday.rules import (
 )
 from ha_trading_helper.intraday.store import MeasurementStore
 from ha_trading_helper.okx.client import RECENT_LIMIT, OkxClient, OkxError
-from ha_trading_helper.publish.mqtt import MqttPublisher
+from ha_trading_helper.publish.mqtt import MqttPublisher, listen
 from ha_trading_helper.publish.payloads import Message
 from ha_trading_helper.service import CONCURRENCY, resolve_universe
 
@@ -237,6 +245,68 @@ class Monitor:
             self.store.add_alert(a)
         return fresh
 
+    # on-demand analysis ---------------------------------------------------------------
+    async def run_analysis(self, text: str, now: datetime | None = None) -> list[Message]:
+        """Analyse the coin in ``text`` and publish the result; returns what was sent."""
+        now = now or datetime.now(UTC)
+        base = self.settings.base_topic
+        asked = text.strip()[:20]
+        pair = asked
+        try:
+            pair = normalize_pair(text)
+            async with OkxClient() as client:
+                raw = await asyncio.gather(
+                    *(client.recent_candles(pair, bar, HISTORY) for bar in TIMEFRAMES)
+                )
+            if not raw[0]:
+                raise AnalysisError(f"OKX no tiene velas de {pair}.")
+            frames = dict(zip(TIMEFRAMES, map(candles_to_frame, raw), strict=True))
+            result = analyze(pair, frames, raw[0][-1].close, now)
+        except (AnalysisError, OkxError) as exc:
+            text_error = str(exc)
+            if isinstance(exc, OkxError):
+                text_error = (
+                    f"OKX no tiene el par {pair}." if "51001" in text_error
+                    else f"OKX no responde: {exc}"
+                )  # fmt: skip
+            log.info("analysis_failed", asked=asked, error=text_error)
+            attrs = {"hora": now.isoformat(), "error": text_error, "pedido": asked}
+            msgs = payloads.analysis_messages(f"Error: {text_error}", attrs, base, asked)
+        else:
+            plan = result.plan
+            tracked_id = None
+            if plan.actionable:
+                tracked = TrackedPlan(
+                    pair, now, plan.kind, plan.entry or 0.0, plan.stop or 0.0,
+                    plan.tp1 or 0.0, plan.tp2 or 0.0, plan.trail or 0.0, plan.valid_until,
+                )  # fmt: skip
+                tracked_id = self.store.save_plan(tracked)
+            attrs = as_dict(result, tracked_id)
+            log.info("analysis_done", pair=pair, plan=plan.kind)
+            msgs = payloads.analysis_messages(result.summary(), attrs, base, asked)
+            msgs += self.plans_messages()
+        try:
+            await self.publisher.send(msgs)
+        except Exception:
+            log.exception("publish_failed")
+        return msgs
+
+    async def follow_plans(self, client: OkxClient, now: datetime) -> None:
+        """Replay every live plan on its pair's closed 15 min candles."""
+        live = self.store.plans(live_only=True)
+        for pair in sorted({p.pair for p in live}):
+            try:
+                frame = candles_to_frame(await client.recent_candles(pair, "15m", HISTORY))
+            except OkxError as exc:
+                log.warning("plan_candles_failed", pair=pair, error=str(exc))
+                continue
+            for plan in (p for p in live if p.pair == pair):
+                self.store.save_plan(replay(plan, frame, now))
+
+    def plans_messages(self) -> list[Message]:
+        tracked = self.store.plans()
+        return payloads.plans_messages(plan_stats(tracked), tracked, self.settings.base_topic)
+
     # publishing -----------------------------------------------------------------------
     def state_messages(self, now: datetime, new_alerts: list[Alert]) -> list[Message]:
         base = self.settings.base_topic
@@ -277,6 +347,7 @@ class Monitor:
             "degradada" if self.errors else "ok"
         )  # fmt: skip
         msgs += payloads.system_messages(health, system, base)
+        msgs += self.plans_messages()
         return msgs
 
     # cycle ----------------------------------------------------------------------------
@@ -303,6 +374,7 @@ class Monitor:
                         return await self.fetch(client, pair, bar, now)
 
                 fetched = await asyncio.gather(*(one(p, b) for p, b in wanted))
+                await self.follow_plans(client, now)
             frames = {k: f for k, f in zip(wanted, fetched, strict=True) if f is not None}
             self.measure(frames)
             new_alerts = self.alerts(frames, now)
@@ -329,6 +401,10 @@ class Monitor:
         except Exception:
             log.exception("intraday_cycle_failed")
 
+    async def handle_command(self, text: str) -> None:
+        if text.strip():
+            await self.run_analysis(text)
+
     async def run_forever(self) -> None:
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()
@@ -345,7 +421,12 @@ class Monitor:
         scheduler.start()
         log.info("intraday_started", rules=RULES_VERSION)
         await self.safe_cycle()
+        commands = asyncio.create_task(
+            listen(self.settings, f"{self.settings.base_topic}/analysis/set",
+                   self.handle_command, name="analysis")
+        )  # fmt: skip
         await stop.wait()
+        commands.cancel()
         scheduler.shutdown(wait=False)
         await self.publisher.close()
         self.store.close()

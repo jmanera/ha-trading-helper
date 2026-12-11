@@ -2,7 +2,7 @@
 {% block head %}{% if bulk and bulk.running %}<meta http-equiv="refresh" content="15">{% endif %}{% endblock %}
 {% block content %}
 <h1>Pares cripto/USDC en OKX</h1>
-<p class="lead">Cómo se han movido en las últimas 4 horas. Pulsa en un par para ver su análisis fundamental: tokenomics, adopción, finanzas, desarrollo y riesgos.</p>
+<p class="lead">Cómo se han movido en los últimos 15 minutos, la última hora, 4 horas y 24 horas. Pulsa en un par para ver su análisis fundamental: tokenomics, adopción, finanzas, desarrollo y riesgos.</p>
 
 <div class="panel" style="margin:0 0 14px">
 {% if bulk and bulk.running %}
@@ -34,30 +34,39 @@
   <th class="{{ cls }}"><a class="sort {{ 'on' if on }}" href="{{ base }}/?orden={{ key }}&dir={{ 'asc' if on and descending else 'desc' }}{% if q %}&q={{ q | urlencode }}{% endif %}">{{ label }}{% if on %} {{ '↓' if descending else '↑' }}{% endif %}</a></th>
 {% endmacro %}
 
-<div class="panel scroll" style="margin-top:12px">
-<table>
+{% if holdings_error %}<div class="warn small" style="margin-top:12px">No se pudo leer tu cuenta de OKX: {{ holdings_error }}{% if holdings %} · se marcan las posiciones de la última lectura{% endif %}</div>{% endif %}
+<div class="panel" style="margin-top:12px">
+<div class="table-wrap">
+<table class="sticky">
   <thead><tr>
-    {{ th('par', 'Par') }}<th>Precio</th>{{ th('cambio', 'Cambio 4 h') }}{{ th('cambio24', 'Cambio 24 h') }}{{ th('volumen', 'Volumen 4 h') }}{{ th('volumen24', 'Volumen 24 h', 'wide') }}{{ th('puntos', 'Fundamentales', 'l') }}<th class="wide"></th>
+    {{ th('par', 'Par') }}<th>Precio</th>{{ th('cambio15', 'Cambio 15 min') }}{{ th('cambio1h', 'Cambio 1 h') }}{{ th('cambio', 'Cambio 4 h') }}{{ th('cambio24', 'Cambio 24 h') }}{{ th('tendencia', 'Tendencia') }}{{ th('macd', 'MACD') }}{{ th('volumen', 'Volumen 4 h') }}{{ th('volumen24', 'Volumen 24 h', 'wide') }}{{ th('puntos', 'Fundamentales', 'l') }}<th class="wide"></th>
   </tr></thead>
   <tbody>
   {% for p in rows %}
     {% set a = analyses.get(p.base) %}
-    <tr>
-      <td><a href="{{ base }}/moneda/{{ p.base }}" style="text-decoration:none"><b>{{ p.base }}</b></a><span class="muted">/USDC</span></td>
+    {% set held = holdings.get(p.base) %}
+    <tr{% if held %} class="held" title="Tienes {{ held | big('$') }} en {{ p.base }}"{% endif %}>
+      <td><a href="{{ base }}/moneda/{{ p.base }}" style="text-decoration:none"><b>{{ p.base }}</b></a><span class="muted">/USDC</span>{% if held %} <span class="chip held">en cartera · {{ held | big('$') }}</span>{% endif %}</td>
       <td>{{ p.last | price }}</td>
+      <td class="{{ p.change_15m | tone }}">{{ p.change_15m | pct(2, sign=True) }}</td>
+      <td class="{{ p.change_1h | tone }}">{{ p.change_1h | pct(2, sign=True) }}</td>
       <td class="{{ p.change_4h | tone }}">{{ p.change_4h | pct(2, sign=True) }}</td>
       <td class="{{ p.change_24h | tone }}">{{ p.change_24h | pct(2, sign=True) }}</td>
+      <td class="arrow">{% if p.trend == 1 %}<span class="pos" title="Sube en la mayoría de 24 h, 4 h, 1 h y 15 min">▲</span>{% elif p.trend == -1 %}<span class="neg" title="Baja en la mayoría de 24 h, 4 h, 1 h y 15 min">▼</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td>{% if p.macd is none %}<span class="muted">—</span>{% elif p.macd > 0 %}<span class="chip pos">&gt; 0</span>{% elif p.macd < 0 %}<span class="chip neg">&lt; 0</span>{% else %}<span class="chip">= 0</span>{% endif %}</td>
       <td>{{ p.volume_4h | big }}</td>
       <td class="muted wide">{{ p.volume_24h | big }}</td>
       <td class="l">{% if a %}{% set s = a.scores %}<span class="chip {{ s.overall | score_tone }}">{{ s.overall | num(0) if s.overall is not none else '—' }}/100</span> <span class="chip {{ s.outlook | outlook_tone }}">{{ s.outlook }}</span>{% else %}<span class="muted small">sin analizar</span>{% endif %}</td>
       <td class="wide"><a href="{{ base }}/moneda/{{ p.base }}">Análisis →</a></td>
     </tr>
   {% else %}
-    <tr><td colspan="8" class="muted">{% if total %}Ningún par coincide con «{{ q }}».{% else %}Leyendo los pares de OKX: tarda unos 20 segundos al arrancar. Recarga la página en un momento.{% endif %}</td></tr>
+    <tr><td colspan="12" class="muted">{% if total %}Ningún par coincide con «{{ q }}».{% else %}Leyendo los pares de OKX: tarda unos 20 segundos al arrancar. Recarga la página en un momento.{% endif %}</td></tr>
   {% endfor %}
   </tbody>
 </table>
-<p class="small muted">{{ rows | length }} de {{ total }} pares. Volúmenes en USDC, solo en OKX. Cambio y volumen de 4 h: las últimas 48 velas de 5 minutos; cambio de 24 h: frente al precio de hace 24 h en OKX. Sin monedas estables ni acciones tokenizadas. La puntuación aparece cuando el par ya se ha analizado.</p>
+</div>
+<p class="small muted">{{ rows | length }} de {{ total }} pares. Volúmenes en USDC, solo en OKX. Cambios de 15 min, 1 h y 4 h y volumen de 4 h: las últimas 3, 12 y 48 velas de 5 minutos; cambio de 24 h: frente al precio de hace 24 h en OKX. Tendencia: ▲ si sube en la mayoría de esos cuatro plazos y ▼ si baja; en empate manda el más corto. MACD (12, 26, 9) de las velas de 5 minutos: por encima o por debajo de 0. Sin monedas estables ni acciones tokenizadas. La puntuación aparece cuando el par ya se ha analizado.
+{% if account %}Las filas resaltadas son monedas que tienes en OKX por valor de 1 $ o más, bots incluidos{% if holdings %} ({{ holdings | length }}){% endif %}.{% else %}Para resaltar las monedas que tienes, añade una clave de OKX de solo lectura en las opciones de la app.{% endif %}</p>
 </div>
 <form method="post" action="{{ base }}/actualizar" style="margin-top:10px" class="inline">
   <span class="small muted">{% if updated %}Actualizado {{ updated | when }}{% else %}Aún sin datos{% endif %}</span>

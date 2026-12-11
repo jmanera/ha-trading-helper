@@ -14,6 +14,16 @@ configuration:
   coin_ids:
     name: Monedas de CoinGecko
     description: Solo si un símbolo apunta a la moneda equivocada. Formato SIMBOLO=id-de-coingecko, por ejemplo TON=the-open-network.
+  okx_domain:
+    name: Dominio de OKX
+    description: El de tu cuenta. Las cuentas de España y del resto del EEE usan eea.okx.com.
+  okx_api_key:
+    name: Clave de API de OKX (opcional)
+    description: Solo para resaltar en la lista las monedas que tienes. Crea una clave con permiso de solo lectura (Read); puede ser la misma de la Bitácora OKX.
+  okx_api_secret:
+    name: Secreto de la clave de OKX
+  okx_passphrase:
+    name: Frase de paso de la clave de OKX
   timezone:
     name: Zona horaria
     description: Para mostrar fechas y horas.

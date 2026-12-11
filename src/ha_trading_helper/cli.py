@@ -362,6 +362,55 @@ def fundamentals_analyze(
     asyncio.run(run())
 
 
+sentiment_app = typer.Typer(
+    no_args_is_help=True, help="Sentimiento Cripto: fear & greed, news, events, Fed, funding."
+)
+app.add_typer(sentiment_app, name="sentiment")
+
+
+@sentiment_app.command("serve")
+def sentiment_serve() -> None:
+    """Run forever: every source on its own clock, sensors over MQTT."""
+    from ha_trading_helper.ha_app import with_supervisor_mqtt
+    from ha_trading_helper.sentiment.config import SentimentSettings
+    from ha_trading_helper.sentiment.service import SentimentService
+
+    settings = with_supervisor_mqtt(SentimentSettings())
+    setup_logging(settings.log_level, json_logs=True)
+    asyncio.run(SentimentService(settings).run_forever())
+
+
+@sentiment_app.command("status")
+def sentiment_status() -> None:
+    """Ask the sources that are due and print every sensor (no MQTT)."""
+    from ha_trading_helper.sentiment.config import SentimentSettings
+    from ha_trading_helper.sentiment.service import SentimentService
+
+    settings = SentimentSettings()
+    setup_logging(settings.log_level)
+
+    async def run() -> None:
+        service = SentimentService(settings)
+        now = datetime.now(UTC)
+        await service.refresh(now)
+        prefix = f"{settings.base_topic}/"
+        for msg in service.messages(now):
+            if msg.topic.startswith(prefix) and msg.topic.endswith("/state"):
+                typer.echo(
+                    f"{msg.topic.removeprefix(prefix).removesuffix('/state'):<18} {msg.payload!s}"
+                )
+        attrs = {
+            m.topic.split("/")[1]: json.loads(m.payload)
+            for m in service.messages(now)
+            if m.topic.startswith(prefix) and m.topic.endswith("/attributes")
+        }
+        for line in attrs["indice"]["explicacion"]:
+            typer.echo(f"  · {line}")
+        typer.echo(f"  {attrs['fed']['texto']}")
+
+    asyncio.run(run())
+
+
 bot_app = typer.Typer(
     no_args_is_help=True, help="Trading Bot: OKX EUR pairs, intraday rules, confirmed buys."
 )

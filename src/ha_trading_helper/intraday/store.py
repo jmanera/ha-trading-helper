@@ -1,5 +1,7 @@
 """SQLite record of the measurement: trades, progress per candle series, alerts, gaps.
 
+Also the plans handed out by the on-demand analysis and their paper follow-up.
+
 Everything needed to resume after a restart lives here, so a reboot of Home Assistant
 never loses an open paper trade or processes a candle twice.
 """
@@ -14,6 +16,7 @@ from pathlib import Path
 
 from ha_trading_helper.intraday.alerts import Alert
 from ha_trading_helper.intraday.paper import Trade
+from ha_trading_helper.intraday.plans import TrackedPlan
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -31,9 +34,14 @@ CREATE TABLE IF NOT EXISTS alerts (
     price REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS gaps (start TEXT NOT NULL, end TEXT NOT NULL, note TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS plans (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, pair TEXT NOT NULL, created TEXT NOT NULL,
+    status TEXT NOT NULL, body TEXT NOT NULL
+);
 """
 
 _DATES = ("signal_time", "entry_time", "exit_time")
+_PLAN_DATES = ("created", "valid_until", "fill_time", "end_time")
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -129,6 +137,37 @@ class MeasurementStore:
     def gaps(self) -> list[tuple[datetime, datetime, str]]:
         rows = self.db.execute("SELECT start, end, note FROM gaps ORDER BY start")
         return [(datetime.fromisoformat(a), datetime.fromisoformat(b), n) for a, b, n in rows]
+
+    # plans of the on-demand analysis
+    def save_plan(self, p: TrackedPlan) -> int:
+        body = {k: (_iso(v) if k in _PLAN_DATES else v) for k, v in asdict(p).items()}
+        body.pop("id", None)
+        if p.id is None:
+            cur = self.db.execute(
+                "INSERT INTO plans (pair, created, status, body) VALUES (?, ?, ?, ?)",
+                (p.pair, _iso(p.created), p.status, json.dumps(body)),
+            )
+            p.id = int(cur.lastrowid or 0)
+        else:
+            self.db.execute(
+                "UPDATE plans SET status = ?, body = ? WHERE id = ?",
+                (p.status, json.dumps(body), p.id),
+            )
+        self.db.commit()
+        return p.id
+
+    def plans(self, *, live_only: bool = False) -> list[TrackedPlan]:
+        sql = "SELECT id, body FROM plans"
+        if live_only:
+            sql += " WHERE status IN ('pendiente', 'abierta')"
+        names = {f.name for f in fields(TrackedPlan)}
+        out = []
+        for pid, body in self.db.execute(sql + " ORDER BY created, id"):
+            data = {k: v for k, v in json.loads(body).items() if k in names}
+            for k in _PLAN_DATES:
+                data[k] = _dt(data.get(k))
+            out.append(TrackedPlan(**data, id=pid))
+        return out
 
     def commit(self) -> None:
         self.db.commit()
