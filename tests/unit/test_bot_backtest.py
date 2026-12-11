@@ -282,9 +282,22 @@ def test_cli_prints_the_report(monkeypatch, tmp_path) -> None:  # type: ignore[n
     runner = CliRunner()
     out = runner.invoke(
         app,
-        ["bot", "backtest", "--dias", "30", "--set", "take_profit_pct=3", "--operaciones"],
+        [
+            "bot",
+            "backtest",
+            "--dias",
+            "30",
+            "--set",
+            "take_profit_pct=3",
+            "--operaciones",
+            "--posiciones",
+            "1",
+            "--posiciones",
+            "3",
+        ],
     )
     assert out.exit_code == 0, out.output
+    assert "Hasta 3 posiciones" in out.output and "cuenta " in out.output
     assert "Todas las señales" in out.output and "Una posición a la vez" in out.output
     assert "BTC -10,0 %" in out.output and "TP +3 %" in out.output
     assert "pares más" in out.output and "Operaciones:" in out.output
@@ -344,3 +357,36 @@ async def test_run_backtest_loads_btc_once(tmp_path) -> None:  # type: ignore[no
     result = await run_backtest(okx, params, days=40, pairs=["SOL-EUR"], now=end_of_data())
     assert [p for p, _ in okx.calls] == ["BTC-EUR", "SOL-EUR"]
     assert result.trades == []  # 4h test candles never make a full 4H candle from 15m ones
+
+
+# --- several positions ---------------------------------------------------------------------
+
+
+def test_one_slot_portfolio_is_one_at_a_time() -> None:
+    trades = [trade("A", 1, hours=5, ret=5.0), trade("B", 1, ret=-2.5), trade("C", 2, ret=-2.5)]
+    book = bt.portfolio(trades, 1)
+    assert book.taken == one_at_a_time(trades)
+    assert book.result_pct == pytest.approx(stats(book.taken).compounded_pct)
+    assert book.max_drawdown_pct == pytest.approx(2.5)
+
+
+def test_portfolio_splits_the_account() -> None:
+    a = trade("A", 1, hours=5, ret=5.0)
+    b = trade("B", 1, hours=1, ret=-2.5)
+    c = trade("C", 1, hours=1, ret=5.0)  # both slots busy: skipped
+    d = trade("D", 2, ret=5.0)
+    book = bt.portfolio([d, c, b, a], 2)
+    assert book.slots == 2 and book.taken == [a, b, d]
+    after_day_one = 0.5 * 1.05 + 0.5 * 0.975
+    expected = after_day_one - after_day_one / 2 + after_day_one / 2 * 1.05
+    assert book.result_pct == pytest.approx((expected - 1) * 100)
+    # Equity at cost dips when B closes at a loss while A is still open.
+    assert book.max_drawdown_pct == pytest.approx(1.25)
+    assert bt.portfolio([], 3).taken == []
+    with pytest.raises(ValueError):
+        bt.portfolio([a], 0)
+
+
+def test_portfolio_skips_signals_with_no_money_left() -> None:
+    wiped = trade("A", 1, ret=-100.0)
+    assert bt.portfolio([wiped, trade("B", 2)], 1).taken == [wiped]

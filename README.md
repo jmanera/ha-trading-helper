@@ -80,7 +80,8 @@ Para saber si las reglas funcionan, `uv run ha-trading-helper bot backtest --dia
 por el historial de OKX con las mismas reglas, TP y SL, comisión y deslizamiento. El informe
 separa cada señal según el mercado del momento (ADX 14: lateral, dudoso o en tendencia) y
 calcula qué habría pasado con una sola posición a la vez. Con `--set clave=valor` se prueba una
-variante sin tocar los parámetros guardados, p. ej. `--set use_stoch=false --set bar=1H`.
+variante sin tocar los parámetros guardados, p. ej. `--set use_stoch=false --set bar=1H`. Con
+`--posiciones N` (repetible) simula la cuenta repartida en N posiciones, 1/N en cada compra.
 
 ### ⌚ Y en la muñeca
 

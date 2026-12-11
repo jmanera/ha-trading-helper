@@ -431,9 +431,8 @@ def _pct(value: float, digits: int = 2) -> str:
     return f"{value:+.{digits}f} %".replace(".", ",")
 
 
-def _stats_line(label: str, s: Stats, *, chained: bool = False) -> str:
-    """One line of results. ``chained`` adds the compounded result and drawdown, which
-    only make sense when the trades come one after another (not overlapping)."""
+def _stats_line(label: str, s: Stats) -> str:
+    """Per-trade results; the account result is added by whoever knows the sizing."""
     if not s.trades:
         return f"{label:<24} sin operaciones"
     pf = f"{s.profit_factor:.2f}".replace(".", ",") if s.profit_factor is not None else "—"
@@ -442,9 +441,6 @@ def _stats_line(label: str, s: Stats, *, chained: bool = False) -> str:
         f"{_pct(s.avg_return_pct)} · factor beneficio {pf} · "
         f"racha perdedora {s.max_losing_streak:>2} · {s.avg_bars_held:.0f} velas"
     )
-    if chained:
-        drawdown = f"{s.max_drawdown_pct:.1f}".replace(".", ",")
-        line += f" · resultado {_pct(s.compounded_pct, 1)} · caída máx {drawdown} %"
     return line
 
 
@@ -460,13 +456,28 @@ def bot_backtest(
     ] = None,
     fee: Annotated[float, typer.Option("--comision", help="Comisión por lado, %")] = 0.10,
     slippage: Annotated[float, typer.Option("--deslizamiento", help="Por lado, %")] = 0.05,
+    positions: Annotated[
+        list[int] | None,
+        typer.Option(
+            "--posiciones",
+            min=1,
+            help="Reparte la cuenta en N posiciones (1/N cada compra); repetible",
+        ),
+    ] = None,
     list_trades: Annotated[bool, typer.Option("--operaciones", help="Lista cada una")] = False,
     no_cache: Annotated[bool, typer.Option("--sin-cache", help="Descarga todo de nuevo")] = False,
 ) -> None:
     """Backtest of the saved rules (or changed with --set) on OKX history."""
     from pydantic import ValidationError
 
-    from ha_trading_helper.bot.backtest import Costs, by_pair, by_regime, run_backtest, stats
+    from ha_trading_helper.bot.backtest import (
+        Costs,
+        by_pair,
+        by_regime,
+        portfolio,
+        run_backtest,
+        stats,
+    )
     from ha_trading_helper.bot.config import BotSettings
     from ha_trading_helper.bot.params import QUOTE, BotParams, ParamsStore
     from ha_trading_helper.data.store import CandleStore
@@ -494,7 +505,7 @@ def bot_backtest(
             )
 
     result = asyncio.run(run())
-    every, single = result.trades, result.single_slot
+    every = result.trades
 
     def g(value: float) -> str:
         return f"{value:g}".replace(".", ",")
@@ -511,7 +522,14 @@ def bot_backtest(
         btc_text = f" · BTC {_pct(btc, 1)}" if btc is not None else ""
         typer.echo(f"Mercado en el periodo: mediana de los pares {_pct(median, 1)}{btc_text}")
     typer.echo(_stats_line("Todas las señales", stats(every)))
-    typer.echo(_stats_line("Una posición a la vez", stats(single), chained=True))
+    for slots in sorted(set(positions or [1])):
+        book = portfolio(every, slots)
+        label = "Una posición a la vez" if slots == 1 else f"Hasta {slots} posiciones"
+        line = _stats_line(label, stats(book.taken))
+        if book.taken:
+            drawdown = f"{book.max_drawdown_pct:.1f}".replace(".", ",")
+            line += f" · cuenta {_pct(book.result_pct, 1)} · caída máx {drawdown} %"
+        typer.echo(line)
     typer.echo(f"Sin cerrar al final: {result.open_at_end}")
     typer.echo("\nPor régimen (ADX 14 en la vela de la señal; lateral < 20, tendencia ≥ 25):")
     for name, s in by_regime(every).items():

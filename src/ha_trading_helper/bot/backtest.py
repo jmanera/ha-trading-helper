@@ -277,6 +277,55 @@ def one_at_a_time(trades: Iterable[BotBacktestTrade]) -> list[BotBacktestTrade]:
     return taken
 
 
+@dataclass(frozen=True)
+class Portfolio:
+    """The account split into ``slots`` equal parts: at most that many positions at once."""
+
+    slots: int
+    taken: list[BotBacktestTrade]
+    result_pct: float  # account at the end against the start
+    max_drawdown_pct: float  # open positions valued at cost, checked at every exit
+
+
+def portfolio(trades: Iterable[BotBacktestTrade], slots: int) -> Portfolio:
+    """Replay the signals in order with the account split into ``slots`` positions.
+
+    Each buy takes 1/``slots`` of the account (free EUR plus the cost of the open positions)
+    or the free EUR left, whichever is smaller; a signal is skipped while every slot is in
+    use. With one slot it is :func:`one_at_a_time`, compounded.
+    """
+    if slots < 1:
+        raise ValueError("slots must be >= 1")
+    cash, peak, drawdown = 1.0, 1.0, 0.0
+    taken: list[BotBacktestTrade] = []
+    held: list[tuple[BotBacktestTrade, float]] = []  # (trade, EUR put in)
+
+    def close_until(moment: datetime | None) -> None:
+        nonlocal cash, peak, drawdown
+        for item in sorted(held, key=lambda h: (h[0].exit_time, h[0].pair)):
+            t, amount = item
+            if moment is not None and t.exit_time >= moment:
+                continue
+            held.remove(item)
+            cash += amount * (1 + t.return_pct / 100)
+            equity = cash + sum(a for _, a in held)
+            peak = max(peak, equity)
+            drawdown = max(drawdown, 1 - equity / peak)
+
+    for t in sorted(trades, key=lambda t: (t.entry_time, t.pair)):
+        close_until(t.entry_time)
+        if len(held) >= slots:
+            continue
+        amount = min(cash, (cash + sum(a for _, a in held)) / slots)
+        if amount <= 0:
+            continue
+        cash -= amount
+        held.append((t, amount))
+        taken.append(t)
+    close_until(None)
+    return Portfolio(slots, taken, (cash - 1) * 100, drawdown * 100)
+
+
 def stats(trades: Iterable[BotBacktestTrade]) -> Stats:
     ordered = sorted(trades, key=lambda t: (t.exit_time, t.pair))
     if not ordered:
